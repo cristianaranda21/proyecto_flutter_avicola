@@ -2,295 +2,808 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../data/app_state.dart';
+import '../data/i18n.dart';
 import '../data/models.dart';
 import '../routes.dart';
 import '../theme/app_theme.dart';
-import '../widgets/ui.dart';
 
-class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+/// Framed dashboard layout: collapsible sidebar + top bar + scrollable body.
+class AppShell extends StatefulWidget {
+  const AppShell({super.key, required this.currentRoute, required this.child});
+
+  final String currentRoute;
+  final Widget child;
 
   @override
-  State<LoginPage> createState() => _LoginPageState();
+  State<AppShell> createState() => _AppShellState();
 }
 
-class _LoginPageState extends State<LoginPage> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _obscure = true;
-  bool _remember = false;
-  AppRole _role = AppRole.admin;
+class _AppShellState extends State<AppShell> {
+  bool _collapsed = false;
+  late bool _registrosOpen;
+
+  AppState get _state => AppState.instance;
+
+  bool get _registrosActive =>
+      AppRoutes.registroRoutes.contains(widget.currentRoute);
 
   @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _registrosOpen = _registrosActive;
   }
 
-  void _login() {
-    AppState.instance.login(_role);
-    Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
-  }
-
-  void _showPasswordRecovery() {
-    final emailController = TextEditingController(
-      text: _emailController.text.trim(),
-    );
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Recuperar contraseña'),
-        content: TextField(
-          controller: emailController,
-          keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(
-            labelText: 'Correo electrónico',
-            prefixIcon: Icon(Icons.mail_outline),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final email = emailController.text.trim();
-              if (!email.contains('@')) {
-                showAppSnackBar(
-                  context,
-                  'Escribe un correo válido',
-                  error: true,
-                );
-                return;
-              }
-              Navigator.pop(dialogContext);
-              showAppSnackBar(
-                context,
-                'La recuperación automática no está configurada. Contacta al administrador.',
-              );
-            },
-            child: const Text('Continuar'),
-          ),
-        ],
-      ),
-    ).whenComplete(emailController.dispose);
+  @override
+  void didUpdateWidget(covariant AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.currentRoute != oldWidget.currentRoute && _registrosActive) {
+      _registrosOpen = true;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+    return ListenableBuilder(
+      listenable: _state,
+      builder: (context, _) {
+        final screenWidth = MediaQuery.sizeOf(context).width;
+        final isDesktop = screenWidth >= 900;
+        final contentPadding = isDesktop
+            ? 32.0
+            : screenWidth < 360
+            ? 12.0
+            : screenWidth < 600
+            ? 16.0
+            : 24.0;
+
+        return Scaffold(
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          appBar: isDesktop ? null : _buildMobileAppBar(),
+          drawer: isDesktop
+              ? null
+              : Drawer(child: _buildSidebar(isDrawer: true)),
+          bottomNavigationBar: isDesktop
+              ? null
+              : _MobileBottomNavigationBar(currentRoute: widget.currentRoute),
+          body: SafeArea(
+            top: false,
+            child: Row(
+              children: [
+                if (isDesktop) _buildSidebar(),
+                Expanded(
+                  child: Column(
                     children: [
-                      SvgPicture.asset(
-                        'assets/images/logo-sena-verde-complementario-svg-2022.svg',
-                        width: 44,
-                        height: 44,
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        'AVISENA COL',
-                        style: TextStyle(
-                          fontSize: MediaQuery.sizeOf(context).width < 420
-                              ? 24
-                              : 26,
-                          fontWeight: FontWeight.w900,
+                      _buildTopBar(isDesktop: isDesktop),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: EdgeInsets.all(contentPadding),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              KeyedSubtree(
+                                key: ValueKey(_state.languageCode),
+                                child: widget.child,
+                              ),
+                              const _ShellFooter(),
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 32),
-                  Container(
-                    padding: const EdgeInsets.all(32),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(AppRadius.xl),
-                      border: Border.all(color: AppColors.borderLight),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.05),
-                          blurRadius: 24,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'Iniciar sesión',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Ingresa tus credenciales para continuar',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: AppColors.textMuted),
-                        ),
-                        const SizedBox(height: 28),
-                        const FieldLabel('Correo electrónico o Usuario'),
-                        TextField(
-                          controller: _emailController,
-                          decoration: const InputDecoration(
-                            hintText: 'admin@granja.com',
-                            prefixIcon: Icon(Icons.mail_outline),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        const FieldLabel('Contraseña'),
-                        TextField(
-                          controller: _passwordController,
-                          obscureText: _obscure,
-                          decoration: InputDecoration(
-                            hintText: '••••••••',
-                            prefixIcon: const Icon(Icons.lock_outline),
-                            suffixIcon: IconButton(
-                              onPressed: () =>
-                                  setState(() => _obscure = !_obscure),
-                              icon: Icon(
-                                _obscure
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        const FieldLabel('Rol del usuario'),
-                        DropdownButtonFormField<AppRole>(
-                          initialValue: _role,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.badge_outlined),
-                          ),
-                          items: [
-                            for (final r in AppRole.values)
-                              DropdownMenuItem(
-                                value: r,
-                                child: Text(r.displayName),
-                              ),
-                          ],
-                          onChanged: (v) => setState(() => _role = v ?? _role),
-                        ),
-                        const SizedBox(height: 16),
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Row(
-                              children: [
-                                Checkbox(
-                                  value: _remember,
-                                  onChanged: (v) =>
-                                      setState(() => _remember = v ?? false),
-                                ),
-                                const Text('Recordarme'),
-                              ],
-                            ),
-                            TextButton(
-                              onPressed: _showPasswordRecovery,
-                              child: const Text('¿Olvidaste tu contraseña?'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          height: 52,
-                          child: ElevatedButton(
-                            onPressed: _login,
-                            child: const Text('INICIAR SESIÓN'),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        Row(
-                          children: [
-                            const Expanded(child: Divider()),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              child: Text(
-                                'continuar con',
-                                style: TextStyle(color: Colors.grey[600]),
-                              ),
-                            ),
-                            const Expanded(child: Divider()),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _socialButton(
-                                'assets/images/google.png',
-                                'Google',
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _socialButton(
-                                'assets/images/facebook.png',
-                                'Facebook',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  PreferredSizeWidget _buildMobileAppBar() {
+    return AppBar(
+      title: Row(
+        children: [
+          SvgPicture.asset(
+            'assets/images/logo-sena-verde-complementario-svg-2022.svg',
+            width: 32,
+            height: 32,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              (AppRoutes.titles[widget.currentRoute] ?? 'Inicio').tr,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+      actions: const [
+        _NotificationBell(),
+        SizedBox(width: 8),
+        _UserAvatarMenu(compact: true),
+        SizedBox(width: 12),
+      ],
+    );
+  }
+
+  Widget _buildTopBar({required bool isDesktop}) {
+    if (!isDesktop) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final title = (AppRoutes.titles[widget.currentRoute] ?? 'Inicio').tr;
+    return Container(
+      height: 72,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        border: Border(bottom: BorderSide(color: theme.dividerColor)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          if (isDesktop) ...[
+            const _NotificationBell(),
+            const SizedBox(width: 20),
+            const _UserAvatarMenu(),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSidebar({bool isDrawer = false}) {
+    final theme = Theme.of(context);
+    final width = isDrawer ? 280.0 : (_collapsed ? 84.0 : 264.0);
+    final collapsed = _collapsed && !isDrawer;
+
+    return Container(
+      width: width,
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        border: Border(right: BorderSide(color: theme.dividerColor)),
+      ),
+      child: Column(
+        children: [
+          _SidebarHeader(collapsed: collapsed),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              children: [
+                _navItem(
+                  'Inicio',
+                  Icons.home_outlined,
+                  AppRoutes.dashboard,
+                  collapsed: collapsed,
+                  isDrawer: isDrawer,
+                ),
+                if (_state.isAdmin)
+                  _navItem(
+                    'Gestión de Usuarios',
+                    Icons.people_outline,
+                    AppRoutes.users,
+                    collapsed: collapsed,
+                    isDrawer: isDrawer,
+                  ),
+                _navItem(
+                  'Administrar lotes',
+                  Icons.inventory_2_outlined,
+                  AppRoutes.lotes,
+                  collapsed: collapsed,
+                  isDrawer: isDrawer,
+                ),
+                _registrosDropdown(collapsed, isDrawer: isDrawer),
+                _navItem(
+                  'Reportes',
+                  Icons.description_outlined,
+                  AppRoutes.reportes,
+                  collapsed: collapsed,
+                  isDrawer: isDrawer,
+                ),
+                if (_state.isAdmin)
+                  _navItem(
+                    'Finanzas',
+                    Icons.attach_money_outlined,
+                    AppRoutes.finanzas,
+                    collapsed: collapsed,
+                    isDrawer: isDrawer,
+                  ),
+                _navItem(
+                  'Notificaciones',
+                  Icons.notifications_outlined,
+                  AppRoutes.notificaciones,
+                  collapsed: collapsed,
+                  isDrawer: isDrawer,
+                  badge: _state.unreadNotifications,
+                ),
+              ],
+            ),
+          ),
+          if (!isDrawer) _buildCollapseToggle(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCollapseToggle() {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: TextButton.icon(
+        onPressed: () => setState(() => _collapsed = !_collapsed),
+        icon: Icon(
+          _collapsed
+              ? Icons.keyboard_double_arrow_right
+              : Icons.keyboard_double_arrow_left,
+          size: 18,
+        ),
+        label: _collapsed ? const SizedBox.shrink() : const Text('Ocultar'),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(double.infinity, 40),
+          foregroundColor: theme.textTheme.bodySmall?.color,
+        ),
+      ),
+    );
+  }
+
+  Widget _navItem(
+    String label,
+    IconData icon,
+    String route, {
+    required bool collapsed,
+    bool isDrawer = false,
+    int badge = 0,
+  }) {
+    final theme = Theme.of(context);
+    final active = widget.currentRoute == route;
+    final fg = active ? AppColors.primary : theme.textTheme.bodyMedium?.color;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: () {
+          if (isDrawer) Navigator.pop(context);
+          if (!active) Navigator.pushReplacementNamed(context, route);
+        },
+        child: Container(
+          height: 48,
+          padding: EdgeInsets.symmetric(horizontal: collapsed ? 0 : 14),
+          decoration: BoxDecoration(
+            color: active
+                ? AppColors.primary.withValues(alpha: 0.08)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          child: Row(
+            mainAxisAlignment: collapsed
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.start,
+            children: [
+              Icon(icon, size: 20, color: fg),
+              if (!collapsed) ...[
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    label.tr,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: fg,
+                      fontWeight: active ? FontWeight.w800 : FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  Text(
-                    '© 2026 AVISENA COL. Todos los derechos reservados.',
-                    style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                ),
+                if (badge > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.danger,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: Text(
+                      '$badge',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _registrosDropdown(bool collapsed, {bool isDrawer = false}) {
+    final theme = Theme.of(context);
+    final active = _registrosActive;
+
+    if (collapsed) {
+      return _navItem(
+        'Registros',
+        Icons.assignment_outlined,
+        AppRoutes.produccion,
+        collapsed: true,
+        isDrawer: isDrawer,
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      child: Column(
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: () => setState(() => _registrosOpen = !_registrosOpen),
+            child: Container(
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: active
+                    ? AppColors.primary.withValues(alpha: 0.08)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.assignment_outlined,
+                    size: 20,
+                    color: active
+                        ? AppColors.primary
+                        : theme.textTheme.bodyMedium?.color,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      'Registros'.tr,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+                        color: active ? AppColors.primary : null,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    _registrosOpen
+                        ? Icons.keyboard_arrow_up
+                        : Icons.keyboard_arrow_down,
+                    size: 18,
+                    color: theme.textTheme.bodySmall?.color,
                   ),
                 ],
               ),
             ),
           ),
-        ),
+          AnimatedCrossFade(
+            firstChild: const SizedBox(width: double.infinity),
+            secondChild: Column(
+              children: [
+                _subItem(
+                  'Producción Diaria',
+                  AppRoutes.produccion,
+                  isDrawer: isDrawer,
+                ),
+                _subItem(
+                  'Clasificación Huevos',
+                  AppRoutes.clasificacion,
+                  isDrawer: isDrawer,
+                ),
+                _subItem(
+                  'Mortalidad',
+                  AppRoutes.mortalidad,
+                  isDrawer: isDrawer,
+                ),
+                _subItem(
+                  'Morbilidad',
+                  AppRoutes.morbilidad,
+                  isDrawer: isDrawer,
+                ),
+                _subItem(
+                  'Tratamiento',
+                  AppRoutes.tratamiento,
+                  isDrawer: isDrawer,
+                ),
+              ],
+            ),
+            crossFadeState: _registrosOpen
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 200),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _socialButton(String asset, String label) {
-    return OutlinedButton(
-      onPressed: () => showAppSnackBar(
-        context,
-        'El acceso con $label requiere configurar el proveedor OAuth.',
-      ),
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
-        side: const BorderSide(color: AppColors.borderLight),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          SizedBox(
-            width: 20,
-            height: 20,
-            child: Image.asset(
-              asset,
-              errorBuilder: (_, _, _) => const Icon(Icons.public, size: 18),
+  Widget _subItem(String label, String route, {bool isDrawer = false}) {
+    final theme = Theme.of(context);
+    final active = widget.currentRoute == route;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        onTap: () {
+          if (isDrawer) Navigator.pop(context);
+          if (!active) Navigator.pushReplacementNamed(context, route);
+        },
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.only(
+            left: 48,
+            top: 10,
+            bottom: 10,
+            right: 12,
+          ),
+          decoration: BoxDecoration(
+            color: active
+                ? AppColors.primary.withValues(alpha: 0.12)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Text(
+            label.tr,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: active
+                  ? AppColors.primary
+                  : theme.textTheme.bodySmall?.color,
+              fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+              fontSize: 13,
             ),
           ),
-          const SizedBox(width: 8),
-          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+        ),
+      ),
+    );
+  }
+}
+
+class _MobileBottomNavigationBar extends StatelessWidget {
+  const _MobileBottomNavigationBar({required this.currentRoute});
+
+  final String currentRoute;
+
+  static const _routes = [
+    AppRoutes.dashboard,
+    AppRoutes.produccion,
+    AppRoutes.clasificacion,
+    AppRoutes.mortalidad,
+    AppRoutes.morbilidad,
+  ];
+
+  int get _selectedIndex {
+    final routeIndex = _routes.indexOf(currentRoute);
+    return routeIndex < 0 ? 0 : routeIndex;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: NavigationBar(
+        selectedIndex: _selectedIndex,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        onDestinationSelected: (index) {
+          final route = _routes[index];
+          if (route != currentRoute) {
+            Navigator.pushReplacementNamed(context, route);
+          }
+        },
+        destinations: const [
+          NavigationDestination(
+            key: ValueKey('mobile-nav-${AppRoutes.dashboard}'),
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Inicio',
+          ),
+          NavigationDestination(
+            key: ValueKey('mobile-nav-${AppRoutes.produccion}'),
+            icon: Icon(Icons.egg_outlined),
+            selectedIcon: Icon(Icons.egg),
+            label: 'Producción',
+          ),
+          NavigationDestination(
+            key: ValueKey('mobile-nav-${AppRoutes.clasificacion}'),
+            icon: Icon(Icons.checklist_outlined),
+            selectedIcon: Icon(Icons.checklist_rounded),
+            label: 'Clasificación',
+          ),
+          NavigationDestination(
+            key: ValueKey('mobile-nav-${AppRoutes.mortalidad}'),
+            icon: Icon(Icons.heart_broken_outlined),
+            selectedIcon: Icon(Icons.heart_broken),
+            label: 'Mortalidad',
+          ),
+          NavigationDestination(
+            key: ValueKey('mobile-nav-${AppRoutes.morbilidad}'),
+            icon: Icon(Icons.monitor_heart_outlined),
+            selectedIcon: Icon(Icons.monitor_heart),
+            label: 'Morbilidad',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SidebarHeader extends StatelessWidget {
+  const _SidebarHeader({required this.collapsed});
+
+  final bool collapsed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: theme.dividerColor)),
+      ),
+      child: Row(
+        mainAxisAlignment: collapsed
+            ? MainAxisAlignment.center
+            : MainAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: SvgPicture.asset(
+              'assets/images/logo-sena-verde-complementario-svg-2022.svg',
+              width: 32,
+              height: 32,
+            ),
+          ),
+          if (!collapsed) ...[
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    'AVISENA',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'INSTRUCTOR LÍDER',
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _NotificationBell extends StatelessWidget {
+  const _NotificationBell();
+
+  @override
+  Widget build(BuildContext context) {
+    final unread = AppState.instance.unreadNotifications;
+    return Stack(
+      children: [
+        IconButton(
+          tooltip: 'Notificaciones',
+          onPressed: () =>
+              Navigator.pushReplacementNamed(context, AppRoutes.notificaciones),
+          icon: const Icon(Icons.notifications_outlined),
+        ),
+        if (unread > 0)
+          Positioned(
+            right: 6,
+            top: 6,
+            child: Container(
+              width: 16,
+              height: 16,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: AppColors.danger,
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                '$unread',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _UserAvatarMenu extends StatelessWidget {
+  const _UserAvatarMenu({this.compact = false});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final session =
+        AppState.instance.session ?? AppUserSession.forRole(AppRole.admin);
+
+    return PopupMenuButton<String>(
+      tooltip: 'Cuenta',
+      offset: const Offset(0, 48),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      itemBuilder: (ctx) => [
+        PopupMenuItem(
+          enabled: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                session.name,
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              Text(session.email, style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: 'profile',
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.person_outline),
+            title: Text('Mi Perfil'.tr),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'config',
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.settings_outlined),
+            title: Text('Configuración'.tr),
+          ),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          value: 'logout',
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.logout, color: AppColors.danger),
+            title: Text(
+              'Cerrar sesión'.tr,
+              style: const TextStyle(color: AppColors.danger),
+            ),
+          ),
+        ),
+      ],
+      onSelected: (value) {
+        switch (value) {
+          case 'profile':
+            Navigator.pushReplacementNamed(context, AppRoutes.profile);
+            break;
+          case 'config':
+            Navigator.pushReplacementNamed(context, AppRoutes.configuracion);
+            break;
+          case 'logout':
+            AppState.instance.logout();
+            Navigator.pushNamedAndRemoveUntil(
+              context,
+              AppRoutes.login,
+              (r) => false,
+            );
+            break;
+        }
+      },
+      child: Row(
+        children: [
+          if (!compact) ...[
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  session.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    const Text(
+                      'Online',
+                      style: TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(width: 12),
+          ],
+          CircleAvatar(
+            radius: compact ? 16 : 20,
+            backgroundColor: AppColors.primary,
+            child: Text(
+              session.name.isEmpty ? '?' : session.name[0].toUpperCase(),
+              style: const TextStyle(
+                color: Colors.black,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShellFooter extends StatelessWidget {
+  const _ShellFooter();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    return Container(
+      margin: EdgeInsets.only(top: isCompact ? 20 : 32),
+      padding: EdgeInsets.only(top: isCompact ? 16 : 24),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: theme.dividerColor)),
+      ),
+      alignment: Alignment.center,
+      child: Column(
+        children: [
+          Text(
+            'Sistema de Gestión Avícola'.tr,
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '© 2026 • Granja Digital SENA',
+            style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+          ),
         ],
       ),
     );

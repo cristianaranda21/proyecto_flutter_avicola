@@ -7,8 +7,31 @@ import '../theme/app_theme.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/ui.dart';
 
-class ProduccionPage extends StatelessWidget {
+class ProduccionPage extends StatefulWidget {
   const ProduccionPage({super.key});
+
+  @override
+  State<ProduccionPage> createState() => _ProduccionPageState();
+}
+
+class _ProduccionPageState extends State<ProduccionPage> {
+  String get _mesActual {
+    const meses = [
+      'Enero',
+      'Febrero',
+      'Marzo',
+      'Abril',
+      'Mayo',
+      'Junio',
+      'Julio',
+      'Agosto',
+      'Septiembre',
+      'Octubre',
+      'Noviembre',
+      'Diciembre',
+    ];
+    return meses[DateTime.now().month - 1];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,32 +56,15 @@ class ProduccionPage extends StatelessWidget {
           const SizedBox(height: 24),
           _kpiGrid(state),
           const SizedBox(height: 24),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 1000) {
-                return Column(
-                  children: [
-                    _produccionTable(context, state),
-                    const SizedBox(height: 24),
-                    _requerimientoPanel(state),
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 3, child: _produccionTable(context, state)),
-                  const SizedBox(width: 24),
-                  Expanded(child: _requerimientoPanel(state)),
-                ],
-              );
-            },
-          ),
+          _conversionAlimenticiaCard(context, state),
+          const SizedBox(height: 24),
+          _produccionTable(context, state),
         ],
       ),
     );
   }
 
+  // --- KPI GRID ---
   Widget _kpiGrid(AppState state) {
     final cards = [
       (
@@ -88,7 +94,7 @@ class ProduccionPage extends StatelessWidget {
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth < 640
+        final columns = constraints.maxWidth < 420
             ? 1
             : constraints.maxWidth < 1100
             ? 2
@@ -102,7 +108,7 @@ class ProduccionPage extends StatelessWidget {
           childAspectRatio: columns == 1
               ? 3.2
               : columns == 2
-              ? 2.1
+              ? (constraints.maxWidth < 360 ? 1.35 : 1.65)
               : 1.6,
           children: [
             for (final c in cards)
@@ -113,6 +119,175 @@ class ProduccionPage extends StatelessWidget {
     );
   }
 
+  // --- CONVERSIÓN ALIMENTICIA CARD (IMAGEN 3) ---
+  Widget _conversionAlimenticiaCard(BuildContext context, AppState state) {
+    final totalHuevos = state.producciones.fold<int>(
+      0,
+      (sum, item) => sum + item.buenos + item.rotos + item.descarte,
+    );
+    final docenas = (totalHuevos / 12).toStringAsFixed(1);
+
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow = constraints.maxWidth < 720;
+              final title = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Conversión Alimenticia (CA) — $_mesActual',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'CA = K (kg alimento) ÷ D (docenas)  •  D = huevos ÷ 12  •  K = 115g × aves ÷ 1000',
+                    style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                  ),
+                ],
+              );
+              final button = ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.success,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => _showGestionarAlimentoModal(context, state),
+                icon: const Icon(Icons.tune, size: 18),
+                label: const Text('Gestionar Alimento'),
+              );
+              return narrow
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [title, const SizedBox(height: 12), button],
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(child: title),
+                        button,
+                      ],
+                    );
+            },
+          ),
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final tiles = [
+                _metricTile(
+                  title: 'ALIMENTO DEL MES',
+                  value: '${state.alimentoConsumidoHoy.toStringAsFixed(1)} kg',
+                  subtitle: 'Ref. diaria: 172.5 kg (1500 aves × 115 g)',
+                ),
+                _metricTile(
+                  title: 'DOCENAS DEL MES',
+                  value: '$docenas doc.',
+                  subtitle:
+                      '$totalHuevos huevos ÷ 12  •  B:${state.huevosHoy} R:1226 D:14',
+                ),
+                _metricTile(
+                  title: 'CA — MENSUAL',
+                  value: '— kg/docena',
+                  subtitle: 'Óptimo industria: 1.3 – 1.8 kg/doc.',
+                  badge: 'Sin datos',
+                  highlighted: true,
+                ),
+              ];
+              return constraints.maxWidth < 720
+                  ? Column(
+                      children: [
+                        for (var i = 0; i < tiles.length; i++) ...[
+                          tiles[i],
+                          if (i < tiles.length - 1) const SizedBox(height: 12),
+                        ],
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        for (var i = 0; i < tiles.length; i++) ...[
+                          Expanded(child: tiles[i]),
+                          if (i < tiles.length - 1) const SizedBox(width: 16),
+                        ],
+                      ],
+                    );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metricTile({
+    required String title,
+    required String value,
+    required String subtitle,
+    String? badge,
+    bool highlighted = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: highlighted ? AppColors.emerald100 : Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: highlighted
+              ? AppColors.success.withValues(alpha: 0.2)
+              : Colors.grey.shade200,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 4,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: highlighted ? AppColors.success : Colors.grey,
+                ),
+              ),
+              if (badge != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade200,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    badge,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: const TextStyle(fontSize: 11, color: Colors.grey),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --- TABLA PRODUCCIONES PENDIENTES (IMAGEN 2) ---
   Widget _produccionTable(BuildContext context, AppState state) {
     final rows = state.producciones;
     return SectionCard(
@@ -120,11 +295,74 @@ class ProduccionPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.all(20),
-            child: Text(
-              'Producciones registradas',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final headerTitle = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Producciones Pendientes',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                      ),
+                    ),
+                    Text(
+                      'Registros creados que aún no se han clasificado.',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                );
+                final headerActions = Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${rows.length} pendientes',
+                        style: TextStyle(
+                          color: Colors.blue.shade800,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {},
+                      child: const Text('Ver Todo el Historial'),
+                    ),
+                  ],
+                );
+                return constraints.maxWidth < 700
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          headerTitle,
+                          const SizedBox(height: 10),
+                          headerActions,
+                        ],
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(child: headerTitle),
+                          headerActions,
+                        ],
+                      );
+              },
             ),
           ),
           const Divider(height: 1),
@@ -133,14 +371,93 @@ class ProduccionPage extends StatelessWidget {
               icon: Icons.egg_outlined,
               message: 'No hay producciones pendientes de clasificar.',
             )
+          else if (MediaQuery.sizeOf(context).width < 700)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: [
+                  for (final p in rows)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    p.galpon,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${p.fecha}${p.hora.isEmpty ? '' : ' · ${p.hora}'}',
+                                  style: const TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${p.linea} · ${state.edadAvesActualParaGalpon(p.galpon)} sem.',
+                            ),
+                            Text(
+                              'Buenos: ${p.buenos} · Rotos: ${p.rotos} · Descarte: ${p.descarte}',
+                            ),
+                            Text(
+                              p.trabajador,
+                              style: const TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                ElevatedButton(
+                                  onPressed: () =>
+                                      _clasificarHuevos(context, state, p),
+                                  child: const Text('Clasificar'),
+                                ),
+                                IconButton(
+                                  tooltip: 'Eliminar',
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    color: AppColors.danger,
+                                    size: 20,
+                                  ),
+                                  onPressed: () => _confirmarEliminarProduccion(
+                                    context,
+                                    state,
+                                    p,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            )
           else
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: DataTable(
                 columns: const [
                   DataColumn(label: Text('FECHA')),
+                  DataColumn(label: Text('HORA')),
+                  DataColumn(label: Text('JORNADA')),
                   DataColumn(label: Text('GALPÓN')),
-                  DataColumn(label: Text('LOTE')),
                   DataColumn(label: Text('LÍNEA')),
                   DataColumn(label: Text('EDAD')),
                   DataColumn(label: Text('BUENOS')),
@@ -154,28 +471,86 @@ class ProduccionPage extends StatelessWidget {
                     DataRow(
                       cells: [
                         DataCell(Text(p.fecha)),
+                        DataCell(Text(p.hora.isEmpty ? '--' : p.hora)),
+                        DataCell(
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.emerald100,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'Mañana',
+                              style: TextStyle(
+                                color: AppColors.emerald900,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
                         DataCell(
                           Text(
                             p.galpon,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ),
-                        DataCell(Text(p.lote)),
                         DataCell(Text(p.linea)),
-                        DataCell(Text('${p.edadSemanas} sem')),
-                        DataCell(Text(Formatters.number(p.buenos))),
-                        DataCell(Text(Formatters.number(p.rotos))),
-                        DataCell(Text(Formatters.number(p.descarte))),
+                        DataCell(
+                          Text(
+                            '${state.edadAvesActualParaGalpon(p.galpon)} Sem.',
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            '${p.buenos}',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataCell(
+                          Text(
+                            '${p.rotos}',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        DataCell(Text('${p.descarte}')),
                         DataCell(Text(p.trabajador)),
                         DataCell(
-                          IconButton(
-                            tooltip: 'Eliminar',
-                            icon: const Icon(
-                              Icons.delete_outline,
-                              color: AppColors.danger,
-                              size: 20,
-                            ),
-                            onPressed: () => state.removeProduccion(p.id),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.lime.shade700,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                ),
+                                onPressed: () {
+                                  // Redireccionar/Transferir la cantidad exacta de huevos buenos para clasificar
+                                  _clasificarHuevos(context, state, p);
+                                },
+                                child: const Text('Clasificar'),
+                              ),
+                              const SizedBox(width: 6),
+                              IconButton(
+                                tooltip: 'Eliminar',
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  color: AppColors.danger,
+                                  size: 18,
+                                ),
+                                onPressed: () => _confirmarEliminarProduccion(
+                                  context,
+                                  state,
+                                  p,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -188,239 +563,1082 @@ class ProduccionPage extends StatelessWidget {
     );
   }
 
-  Widget _requerimientoPanel(AppState state) {
-    const days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-    return SectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Consumo y Requerimiento',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-          ),
-          const SizedBox(height: 20),
-          _metricRow(
-            'Alimento Consumido (KG)',
-            state.alimentoConsumidoHoy.toStringAsFixed(1),
-          ),
-          const SizedBox(height: 14),
-          _metricRow(
-            'Producción Estimada',
-            Formatters.number(state.produccionEstimada),
-          ),
-          const SizedBox(height: 14),
-          _metricRow('Puntaje CA Actual', state.puntajeCA.toStringAsFixed(2)),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              const Icon(Icons.sync, size: 16, color: AppColors.textMuted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Requerimiento: ${state.alimentoConsumidoHoy.toStringAsFixed(1)} kg',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Nro. de Aves / g / Ave',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textMuted,
+  // --- BOTÓN CLASIFICAR HUEVOS ---
+  void _clasificarHuevos(
+    BuildContext context,
+    AppState state,
+    ProduccionDiaria p,
+  ) {
+    // Redirecciona los huevos buenos a la sección de clasificación con la cantidad exacta
+    Navigator.pushReplacementNamed(
+      context,
+      AppRoutes.clasificacion,
+      arguments: {
+        'buenos': p.buenos,
+        'galpon': p.galpon,
+        'fecha': p.fecha,
+        'produccionId': p.id,
+      },
+    );
+  }
+
+  Future<void> _confirmarEliminarProduccion(
+    BuildContext context,
+    AppState state,
+    ProduccionDiaria p,
+  ) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Eliminar producción',
+      message:
+          '¿Estás seguro de eliminar el registro de producción ${p.id} (${p.galpon})?',
+    );
+    if (ok) {
+      state.removeProduccion(p.id);
+      if (context.mounted) {
+        showAppToast(
+          context,
+          title: '¡Registro eliminado!',
+          message: 'La producción se ha eliminado correctamente.',
+          isDelete: true,
+        );
+      }
+    }
+  }
+
+  // --- DIÁLOGO DE NUEVA RECOLECCIÓN (IMAGEN 1) ---
+  void _showAddDialog(BuildContext context) {
+    final state = AppState.instance;
+
+    const lineasGeneticas = ['Hy-Line Brown', 'Isa Brown', 'Lohmann Brown'];
+    final fechaCtrl = TextEditingController(text: Formatters.today());
+    String selectedGalpon = state.galpones.first;
+    final edadCtrl = TextEditingController(
+      text: '${state.edadAvesActualParaGalpon(selectedGalpon)}',
+    );
+    final trabajadorCtrl = TextEditingController(
+      text: state.session?.name ?? 'Instructor Líder (Admin)',
+    );
+    final horaCtrl = TextEditingController(text: Formatters.nowTime());
+    final descarteCtrl = TextEditingController(text: '0');
+    final buenosCtrl = TextEditingController();
+    final rotosCtrl = TextEditingController(text: '0');
+    final notasCtrl = TextEditingController();
+
+    String selectedJornada = 'Mañana';
+    String? selectedLinea = state.lineaGeneticaParaGalpon(selectedGalpon);
+
+    final jornadas = ['Mañana', 'Tarde', 'Noche'];
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          void resetForm() {
+            fechaCtrl.text = Formatters.today();
+            edadCtrl.text =
+                '${state.edadAvesActualParaGalpon(state.galpones.first)}';
+            trabajadorCtrl.text =
+                state.session?.name ?? 'Instructor Líder (Admin)';
+            horaCtrl.text = Formatters.nowTime();
+            descarteCtrl.text = '0';
+            buenosCtrl.clear();
+            rotosCtrl.text = '0';
+            notasCtrl.clear();
+            setDialogState(() {
+              selectedGalpon = state.galpones.first;
+              selectedJornada = 'Mañana';
+              selectedLinea = state.lineaGeneticaParaGalpon(selectedGalpon);
+            });
+          }
+
+          return AlertDialog(
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 24,
             ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final d in days)
-                Chip(
-                  label: Text(d),
-                  backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                  side: BorderSide.none,
-                  labelStyle: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
+            constraints: const BoxConstraints(maxWidth: 640),
+            title: Row(
+              children: [
+                const Icon(Icons.edit_note, color: AppColors.emerald900),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Nueva Recolección de Huevos',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
-            ],
-          ),
-        ],
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 40,
+                    height: 40,
+                  ),
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(dialogCtx),
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _responsiveInputPair(
+                    context,
+                    _buildInputColumn(
+                      'FECHA DE RECOLECCIÓN *',
+                      AppDateField(controller: fechaCtrl),
+                    ),
+                    _buildInputColumn(
+                      'EDAD EN SEMANAS *',
+                      TextField(
+                        controller: edadCtrl,
+                        readOnly: true,
+                        decoration: const InputDecoration(suffixText: 'sem.'),
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _responsiveInputPair(
+                    context,
+                    _buildInputColumn(
+                      'NOMBRE DEL TRABAJADOR *',
+                      TextField(controller: trabajadorCtrl),
+                    ),
+                    _buildInputColumn(
+                      'GALPÓN / ORIGEN *',
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedGalpon,
+                        isExpanded: true,
+                        items: state.galpones
+                            .map(
+                              (g) => DropdownMenuItem(value: g, child: Text(g)),
+                            )
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setDialogState(() {
+                              selectedGalpon = val;
+                              edadCtrl.text =
+                                  '${state.edadAvesActualParaGalpon(val)}';
+                              selectedLinea = state.lineaGeneticaParaGalpon(
+                                val,
+                              );
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _responsiveInputPair(
+                    context,
+                    _buildInputColumn(
+                      'HORA DE RECOLECCIÓN *',
+                      AppTimeField(controller: horaCtrl),
+                    ),
+                    _buildInputColumn(
+                      'JORNADA *',
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedJornada,
+                        isExpanded: true,
+                        items: jornadas
+                            .map(
+                              (j) => DropdownMenuItem(value: j, child: Text(j)),
+                            )
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setDialogState(() => selectedJornada = val);
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _responsiveInputPair(
+                    context,
+                    _buildInputColumn(
+                      'LÍNEA GENÉTICA *',
+                      DropdownButtonFormField<String>(
+                        key: ValueKey(selectedGalpon),
+                        initialValue: selectedLinea,
+                        isExpanded: true,
+                        hint: const Text('Seleccionar línea'),
+                        items:
+                            [
+                                  ...lineasGeneticas,
+                                  if (selectedLinea != null &&
+                                      !lineasGeneticas.contains(selectedLinea))
+                                    selectedLinea!,
+                                ]
+                                .map(
+                                  (l) => DropdownMenuItem(
+                                    value: l,
+                                    child: Text(l),
+                                  ),
+                                )
+                                .toList(),
+                        onChanged: (val) {
+                          setDialogState(() => selectedLinea = val);
+                        },
+                      ),
+                    ),
+                    _buildInputColumn(
+                      'DESCARTE *',
+                      TextField(
+                        controller: descarteCtrl,
+                        decoration: const InputDecoration(hintText: 'ej. 0'),
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _responsiveInputPair(
+                    context,
+                    _buildInputColumn(
+                      'HUEVOS BUENOS *',
+                      TextField(
+                        controller: buenosCtrl,
+                        decoration: const InputDecoration(hintText: 'ej. 450'),
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+                    _buildInputColumn(
+                      'HUEVOS ROTOS *',
+                      TextField(
+                        controller: rotosCtrl,
+                        decoration: const InputDecoration(hintText: 'ej. 2'),
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildInputColumn(
+                    'NOTAS (Opcional)',
+                    TextField(
+                      controller: notasCtrl,
+                      decoration: const InputDecoration(
+                        hintText: 'ej., Huevos dañados encontrados',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  _responsiveInputPair(
+                    context,
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                      onPressed: () {
+                        final b = int.tryParse(buenosCtrl.text.trim()) ?? 0;
+                        if (b <= 0) {
+                          showAppSnackBar(
+                            context,
+                            'Ingresa una cantidad válida de huevos',
+                            error: true,
+                          );
+                          return;
+                        }
+                        state.addProduccion(
+                          ProduccionDiaria(
+                            id: state.nextProduccionId(),
+                            fecha: fechaCtrl.text,
+                            hora: horaCtrl.text,
+                            galpon: selectedGalpon,
+                            lote: 'Lote 2026-A',
+                            linea: selectedLinea ?? 'N/A',
+                            edadSemanas: int.tryParse(edadCtrl.text) ?? 0,
+                            buenos: b,
+                            rotos: int.tryParse(rotosCtrl.text) ?? 0,
+                            descarte: int.tryParse(descarteCtrl.text) ?? 0,
+                            trabajador: trabajadorCtrl.text,
+                            alimentoKg: 0,
+                          ),
+                        );
+                        Navigator.pop(dialogCtx);
+                        setState(() {});
+                        showAppToast(
+                          context,
+                          title: '¡Registro guardado!',
+                          message:
+                              'La producción se ha registrado correctamente.',
+                        );
+                      },
+                      child: const Text(
+                        'Guardar Registro',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                      onPressed: resetForm,
+                      child: const Text(
+                        'Limpiar',
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 
-  Widget _metricRow(String label, String value) {
-    return Row(
+  // --- MODAL GESTIONAR ALIMENTO (IMAGEN 4) ---
+  void _editarAlimentoSuministrado(
+    BuildContext context,
+    AppState state,
+    RegistroAlimentoSuministrado registro,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => _EditarAlimentoSuministradoDialog(
+        cantidadInicial: registro.cantidadKg,
+        onGuardar: (cantidad) {
+          state.updateAlimentoSuministrado(registro.id, cantidad);
+          Navigator.pop(dialogCtx);
+        },
+      ),
+    );
+  }
+
+  void _showGestionarAlimentoModal(BuildContext context, AppState state) {
+    final gallinasCtrl = TextEditingController(text: '1500');
+    final gAveDiaCtrl = TextEditingController(text: '115');
+    final cantidadSuministradaCtrl = TextEditingController(text: '172.5');
+
+    void agregarAlimento(BuildContext dialogContext) {
+      final added = double.tryParse(cantidadSuministradaCtrl.text.trim());
+      if (added == null || !added.isFinite || added <= 0) {
+        showAppSnackBar(
+          context,
+          'Ingresa una cantidad válida de alimento',
+          error: true,
+        );
+        return;
+      }
+      state.addAlimentoConsumido(added);
+    }
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) {
+        final screenSize = MediaQuery.sizeOf(dialogCtx);
+        final isCompact = screenSize.width < 700;
+        return Dialog(
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: isCompact ? 12 : 24,
+            vertical: 24,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 800,
+              maxHeight: screenSize.height * 0.9,
+            ),
+            child: ListenableBuilder(
+              listenable: state,
+              builder: (context, _) => SingleChildScrollView(
+                padding: EdgeInsets.all(isCompact ? 16 : 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.calculate_outlined,
+                                color: AppColors.emerald900,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Conversión Alimenticia — $_mesActual',
+                                  maxLines: isCompact ? 2 : 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: isCompact ? 16 : 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(dialogCtx),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      'D = Total huevos ÷ 12  •  K = (115 g × aves) ÷ 1000  •  CA = K ÷ D\nMétodo Opción B (acumulada) — Total kg mes ÷ Total docenas mes',
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 11,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Flex(
+                      direction: isCompact ? Axis.vertical : Axis.horizontal,
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Flexible(
+                          fit: isCompact ? FlexFit.loose : FlexFit.tight,
+                          child: Container(
+                            width: isCompact ? double.infinity : null,
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade50,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.inventory_2_outlined,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    const Expanded(
+                                      child: Text(
+                                        'REGISTRAR ALIMENTO SUMINISTRADO',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.amber.shade50,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: Colors.amber.shade200,
+                                    ),
+                                  ),
+                                  child: const Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'K teórico diario (estándar 115 g/ave):',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                          color: Colors.amber,
+                                        ),
+                                      ),
+                                      Text(
+                                        'K = (115 g × 1500 aves) ÷ 1000 = 172.5 kg/día\n= 3.5 bultos de 50 kg/día',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.amber,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                isCompact
+                                    ? Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          _buildInputColumn(
+                                            'Nº GALLINAS',
+                                            TextField(controller: gallinasCtrl),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          _buildInputColumn(
+                                            'G / AVE / DÍA',
+                                            TextField(controller: gAveDiaCtrl),
+                                          ),
+                                        ],
+                                      )
+                                    : Row(
+                                        children: [
+                                          Expanded(
+                                            child: _buildInputColumn(
+                                              'Nº GALLINAS',
+                                              TextField(
+                                                controller: gallinasCtrl,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: _buildInputColumn(
+                                              'G / AVE / DÍA',
+                                              TextField(
+                                                controller: gAveDiaCtrl,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                const SizedBox(height: 12),
+                                _buildInputColumn(
+                                  'Cantidad suministrada (kg)',
+                                  TextField(
+                                    controller: cantidadSuministradaCtrl,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                          decimal: true,
+                                        ),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                isCompact
+                                    ? Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          ElevatedButton(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor:
+                                                  AppColors.success,
+                                              foregroundColor: Colors.white,
+                                            ),
+                                            onPressed: () =>
+                                                agregarAlimento(dialogCtx),
+                                            child: const Text(
+                                              '+ Agregar al Mes',
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          OutlinedButton(
+                                            onPressed: () {},
+                                            child: const Text('Resetear'),
+                                          ),
+                                        ],
+                                      )
+                                    : Row(
+                                        children: [
+                                          Expanded(
+                                            child: ElevatedButton(
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor:
+                                                    AppColors.success,
+                                                foregroundColor: Colors.white,
+                                              ),
+                                              onPressed: () =>
+                                                  agregarAlimento(dialogCtx),
+                                              child: const Text(
+                                                '+ Agregar al Mes',
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          OutlinedButton(
+                                            onPressed: () {},
+                                            child: const Text('Resetear'),
+                                          ),
+                                        ],
+                                      ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  'ENTRADAS REGISTRADAS (${state.alimentosSuministrados.length})',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                if (state.alimentosSuministrados.isEmpty)
+                                  const Text(
+                                    'Aún no hay entradas registradas.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                for (final registro
+                                    in state.alimentosSuministrados)
+                                  Container(
+                                    width: double.infinity,
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: Colors.grey.shade200,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '${registro.fecha.year}-${registro.fecha.month.toString().padLeft(2, '0')}-${registro.fecha.day.toString().padLeft(2, '0')}',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: AppColors.textMuted,
+                                            ),
+                                          ),
+                                        ),
+                                        Text(
+                                          '${registro.cantidadKg.toStringAsFixed(1)} kg',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Editar entrada',
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () =>
+                                              _editarAlimentoSuministrado(
+                                                dialogCtx,
+                                                state,
+                                                registro,
+                                              ),
+                                          icon: const Icon(
+                                            Icons.edit,
+                                            color: AppColors.success,
+                                            size: 20,
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Eliminar entrada',
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () =>
+                                              state.removeAlimentoSuministrado(
+                                                registro.id,
+                                              ),
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                            color: AppColors.danger,
+                                            size: 20,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: isCompact ? 0 : 16,
+                          height: isCompact ? 16 : 0,
+                        ),
+                        Flexible(
+                          fit: isCompact ? FlexFit.loose : FlexFit.tight,
+                          child: Container(
+                            width: isCompact ? double.infinity : null,
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade50,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    const Icon(Icons.bar_chart, size: 18),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        'ACUMULADO — $_mesActual',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'K — TOTAL ALIMENTO MES',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.grey.shade600,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  '${state.alimentoConsumidoHoy.toStringAsFixed(1)} kg',
+                                  style: const TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  runSpacing: 4,
+                                  children: [
+                                    Text(
+                                      'DOCENAS DEL MES',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: Colors.grey.shade600,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () {},
+                                      child: const Text(
+                                        'Resetear',
+                                        style: TextStyle(
+                                          color: Colors.red,
+                                          fontSize: 10,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Text(
+                                  '114.3 doc.',
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.emerald900,
+                                  ),
+                                ),
+                                const Text(
+                                  '1372 huevos ÷ 12',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.grey,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    _statBox(
+                                      'BUENOS',
+                                      '132',
+                                      AppColors.emerald100,
+                                      AppColors.emerald900,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _statBox(
+                                      'ROTOS',
+                                      '1,226',
+                                      Colors.orange.shade50,
+                                      Colors.orange,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _statBox(
+                                      'DESCARTE',
+                                      '14',
+                                      Colors.red.shade50,
+                                      Colors.red,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.emerald100,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            runSpacing: 8,
+                            children: [
+                              const Text(
+                                'RESULTADO: CONVERSIÓN ALIMENTICIA (CA)',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.emerald900,
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Text(
+                                  'SIN DATOS',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'CA = ${state.alimentoConsumidoHoy.toStringAsFixed(1)} kg ÷ 114.3 doc.',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'ESCALA DE REFERENCIA INDUSTRIA AVÍCOLA (KG / DOCENA)',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.grey,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final columns = constraints.maxWidth < 480
+                                  ? 3
+                                  : 5;
+                              final badgeWidth =
+                                  (constraints.maxWidth - (columns - 1) * 4) /
+                                  columns;
+                              final badges = <(String, String, Color)>[
+                                ('≤ 1.3', 'ÓPTIMO', Colors.blue.shade100),
+                                (
+                                  '1.3 – 1.6',
+                                  'EXCELENTE',
+                                  AppColors.emerald100,
+                                ),
+                                ('1.6 – 1.8', 'BUENO', Colors.green.shade100),
+                                ('1.8 – 2.0', 'REVISAR', Colors.amber.shade100),
+                                ('> 2.0', 'DEFICIENTE', Colors.red.shade100),
+                              ];
+                              return Wrap(
+                                spacing: 4,
+                                runSpacing: 4,
+                                children: [
+                                  for (final badge in badges)
+                                    SizedBox(
+                                      width: badgeWidth,
+                                      child: _scaleBadge(
+                                        badge.$1,
+                                        badge.$2,
+                                        badge.$3,
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // --- HELPERS UI ---
+  Widget _responsiveInputPair(
+    BuildContext context,
+    Widget first,
+    Widget second,
+  ) {
+    return MediaQuery.sizeOf(context).width < 600
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [first, const SizedBox(height: 12), second],
+          )
+        : Row(
+            children: [
+              Expanded(child: first),
+              const SizedBox(width: 12),
+              Expanded(child: second),
+            ],
+          );
+  }
+
+  Widget _buildInputColumn(String label, Widget child) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(color: AppColors.textMuted),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+            color: Colors.grey,
           ),
         ),
-        const SizedBox(width: 8),
-        Text(
-          value,
-          textAlign: TextAlign.end,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-        ),
+        const SizedBox(height: 4),
+        child,
       ],
     );
   }
 
-  void _showAddDialog(BuildContext context) {
-    final state = AppState.instance;
-    final galpon = TextEditingController(text: state.galpones.first);
-    final lote = TextEditingController(text: 'Lote 2026-A');
-    final linea = TextEditingController(text: 'Hy-Line Brown');
-    final edad = TextEditingController(text: '22');
-    final buenos = TextEditingController();
-    final rotos = TextEditingController(text: '0');
-    final descarte = TextEditingController(text: '0');
-    final trabajador = TextEditingController(text: state.session?.name ?? '');
-    final alimento = TextEditingController(text: '0');
+  Widget _statBox(String label, String value, Color bg, Color textColor) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 8,
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: textColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-    showFormDialog(
-      context,
-      title: 'Nuevo Registro de Producción',
+  Widget _scaleBadge(String range, String status, Color bg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const FieldLabel('Galpón', required: true),
-          TextField(controller: galpon),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const FieldLabel('Lote'),
-                    TextField(controller: lote),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const FieldLabel('Línea'),
-                    TextField(controller: linea),
-                  ],
-                ),
-              ),
-            ],
+          Text(
+            range,
+            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const FieldLabel('Edad (semanas)'),
-                    TextField(
-                      controller: edad,
-                      keyboardType: TextInputType.number,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const FieldLabel('Alimento (kg)'),
-                    TextField(
-                      controller: alimento,
-                      keyboardType: TextInputType.number,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Text(
+            status,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 8, color: Colors.black54),
           ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const FieldLabel('Buenos', required: true),
-                    TextField(
-                      controller: buenos,
-                      keyboardType: TextInputType.number,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const FieldLabel('Rotos'),
-                    TextField(
-                      controller: rotos,
-                      keyboardType: TextInputType.number,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const FieldLabel('Descarte'),
-                    TextField(
-                      controller: descarte,
-                      keyboardType: TextInputType.number,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const FieldLabel('Trabajador'),
-          TextField(controller: trabajador),
         ],
       ),
-      onSave: () {
-        final b = int.tryParse(buenos.text.trim()) ?? 0;
-        if (b <= 0) {
-          showAppSnackBar(
-            context,
-            'Ingresa una cantidad de huevos válida',
-            error: true,
-          );
-          return;
-        }
-        state.addProduccion(
-          ProduccionDiaria(
-            id: state.nextProduccionId(),
-            fecha: Formatters.today(),
-            galpon: galpon.text.trim(),
-            lote: lote.text.trim(),
-            linea: linea.text.trim(),
-            edadSemanas: int.tryParse(edad.text.trim()) ?? 0,
-            buenos: b,
-            rotos: int.tryParse(rotos.text.trim()) ?? 0,
-            descarte: int.tryParse(descarte.text.trim()) ?? 0,
-            trabajador: trabajador.text.trim(),
-            alimentoKg: double.tryParse(alimento.text.trim()) ?? 0,
-          ),
-        );
-        showAppSnackBar(context, 'Producción registrada');
-      },
+    );
+  }
+}
+
+class _EditarAlimentoSuministradoDialog extends StatefulWidget {
+  const _EditarAlimentoSuministradoDialog({
+    required this.cantidadInicial,
+    required this.onGuardar,
+  });
+
+  final double cantidadInicial;
+  final ValueChanged<double> onGuardar;
+
+  @override
+  State<_EditarAlimentoSuministradoDialog> createState() =>
+      _EditarAlimentoSuministradoDialogState();
+}
+
+class _EditarAlimentoSuministradoDialogState
+    extends State<_EditarAlimentoSuministradoDialog> {
+  late final TextEditingController _cantidadCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _cantidadCtrl = TextEditingController(
+      text: widget.cantidadInicial.toString(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _cantidadCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Editar alimento suministrado'),
+      content: TextField(
+        controller: _cantidadCtrl,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: const InputDecoration(
+          labelText: 'Cantidad suministrada (kg)',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final cantidad = double.tryParse(
+              _cantidadCtrl.text.trim().replaceAll(',', '.'),
+            );
+            if (cantidad == null || !cantidad.isFinite || cantidad <= 0) {
+              showAppSnackBar(
+                context,
+                'Ingresa una cantidad válida de alimento',
+                error: true,
+              );
+              return;
+            }
+            widget.onGuardar(cantidad);
+          },
+          child: const Text('Guardar'),
+        ),
+      ],
     );
   }
 }

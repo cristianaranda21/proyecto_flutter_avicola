@@ -99,63 +99,131 @@ class _NotificacionesPageState extends State<NotificacionesPage> {
               icon: Icons.notifications_off_outlined,
               message: 'No hay notificaciones en esta categoría.',
             )
-          : SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                dataRowMinHeight: 64,
-                dataRowMaxHeight: 96,
-                columns: const [
-                  DataColumn(label: Text('TIPO')),
-                  DataColumn(label: Text('DETALLES DEL SUCESO')),
-                  DataColumn(label: Text('FECHA / HORA')),
-                  DataColumn(label: Text('ACCIÓN')),
-                ],
-                rows: [
-                  for (final n in items)
-                    DataRow(
-                      cells: [
-                        DataCell(_tipoChip(n)),
-                        DataCell(
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 420),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  n.titulo,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  n.detalle,
-                                  style: const TextStyle(
-                                    color: AppColors.textMuted,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        DataCell(
-                          Text(
-                            n.fecha,
-                            style: const TextStyle(color: AppColors.textMuted),
-                          ),
-                        ),
-                        DataCell(
-                          TextButton(
-                            onPressed: () => _ver(n),
-                            child: const Text('Ver'),
-                          ),
-                        ),
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 700) {
+                  return Column(
+                    children: [
+                      for (var i = 0; i < items.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        _notificationCard(items[i]),
                       ],
-                    ),
-                ],
-              ),
+                    ],
+                  );
+                }
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    dataRowMinHeight: 64,
+                    dataRowMaxHeight: 96,
+                    columns: const [
+                      DataColumn(label: Text('TIPO')),
+                      DataColumn(label: Text('DETALLES DEL SUCESO')),
+                      DataColumn(label: Text('FECHA / HORA')),
+                      DataColumn(label: Text('ACCIÓN')),
+                    ],
+                    rows: [
+                      for (final n in items)
+                        DataRow(
+                          cells: [
+                            DataCell(_tipoChip(n)),
+                            DataCell(
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 420,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      n.titulo,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    Text(
+                                      n.detalle,
+                                      style: const TextStyle(
+                                        color: AppColors.textMuted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            DataCell(
+                              Text(
+                                n.fecha,
+                                style: const TextStyle(
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ),
+                            DataCell(
+                              TextButton(
+                                onPressed: () => _ver(n),
+                                child: const Text('Ver'),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
+    );
+  }
+
+  Widget _notificationCard(AppNotification notification) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  notification.titulo,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              TextButton(
+                onPressed: () => _ver(notification),
+                child: const Text('Ver'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            notification.detalle,
+            style: const TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _tipoChip(notification),
+              Text(
+                notification.fecha,
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -197,7 +265,7 @@ class _NotificacionesPageState extends State<NotificacionesPage> {
           ],
         ),
         Text(
-          'AVISENA COL v2.4.0 © 2026',
+          'Granja Digital SENA • 2026',
           style: TextStyle(color: AppColors.textMuted, fontSize: 12),
         ),
       ],

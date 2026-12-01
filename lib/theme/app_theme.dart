@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Design tokens replicating the AVISENA COL reference app.
+/// Design tokens for the poultry management interface.
 class AppColors {
   AppColors._();
 
   // Brand
-  static const Color primary = Color(0xFF49E619);
-  static const Color primaryHover = Color(0xFF3CD110);
-  static const Color primarySoft = Color(0xFF5BE830);
+  static const Color primary = Color(0xFF2FAE0B);
+  static const Color primaryHover = Color(0xFF238B0A);
+  static const Color primarySoft = Color(0xFF54C734);
 
   // Surfaces
-  static const Color backgroundLight = Color(0xFFF6F8F6);
+  static const Color backgroundLight = Color(0xFFF4F6F9);
   static const Color backgroundDark = Color(0xFF070A14);
   static const Color sidebarDark = Color(0xFF0D121E);
   static const Color borderDark = Color(0xFF1C2A44);
@@ -19,7 +19,7 @@ class AppColors {
 
   // Sidebar (light)
   static const Color sidebarLight = Color(0xFFFFFFFF);
-  static const Color borderLight = Color(0xFFE2E8F0);
+  static const Color borderLight = Color(0xFFE7EBF1);
   static const Color hoverLight = Color(0xFFF1F5F9);
 
   // Text
@@ -58,22 +58,22 @@ class AppTheme {
   }
 
   static ThemeData get lightTheme => _build(
-        brightness: Brightness.light,
-        scaffold: AppColors.backgroundLight,
-        surface: Colors.white,
-        onSurface: AppColors.textDark,
-        border: AppColors.borderLight,
-        muted: AppColors.textMuted,
-      );
+    brightness: Brightness.light,
+    scaffold: AppColors.backgroundLight,
+    surface: Colors.white,
+    onSurface: AppColors.textDark,
+    border: AppColors.borderLight,
+    muted: AppColors.textMuted,
+  );
 
   static ThemeData get darkTheme => _build(
-        brightness: Brightness.dark,
-        scaffold: AppColors.backgroundDark,
-        surface: AppColors.sidebarDark,
-        onSurface: AppColors.textDarkTheme,
-        border: AppColors.borderDark,
-        muted: AppColors.textDarkThemeMuted,
-      );
+    brightness: Brightness.dark,
+    scaffold: AppColors.backgroundDark,
+    surface: AppColors.sidebarDark,
+    onSurface: AppColors.textDarkTheme,
+    border: AppColors.borderDark,
+    muted: AppColors.textDarkThemeMuted,
+  );
 
   static ThemeData _build({
     required Brightness brightness,
@@ -87,7 +87,7 @@ class AppTheme {
       seedColor: AppColors.primary,
       brightness: brightness,
       primary: AppColors.primary,
-      onPrimary: Colors.black,
+      onPrimary: Colors.white,
       surface: surface,
       onSurface: onSurface,
     );
@@ -122,7 +122,7 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
-          foregroundColor: Colors.black,
+          foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.md),
@@ -150,7 +150,9 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: brightness == Brightness.light ? Colors.white : AppColors.borderDark,
+        fillColor: brightness == Brightness.light
+            ? const Color(0xFFF8F9FC)
+            : AppColors.borderDark,
         labelStyle: TextStyle(color: muted),
         hintStyle: TextStyle(color: muted),
         border: OutlineInputBorder(
@@ -165,11 +167,16 @@ class AppTheme {
           borderRadius: BorderRadius.circular(AppRadius.md),
           borderSide: const BorderSide(color: AppColors.primary, width: 2),
         ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
       ),
       dataTableTheme: DataTableThemeData(
         headingRowColor: WidgetStatePropertyAll(
-          brightness == Brightness.light ? const Color(0xFFF8FAFC) : AppColors.borderDark,
+          brightness == Brightness.light
+              ? const Color(0xFFF8FAFC)
+              : AppColors.borderDark,
         ),
         headingTextStyle: TextStyle(
           color: muted,

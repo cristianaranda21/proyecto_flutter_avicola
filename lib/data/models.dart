@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 /// Application roles. The reference app exposes three roles.
@@ -78,6 +80,7 @@ class StaffUser {
     required this.role,
     required this.residence,
     required this.joinDate,
+    this.joinTime = '',
     this.active = true,
   });
 
@@ -89,6 +92,7 @@ class StaffUser {
   String role;
   String residence;
   String joinDate;
+  String joinTime;
   bool active;
 }
 
@@ -105,6 +109,8 @@ class Lote {
     required this.linea,
     required this.responsable,
     this.certificados = false,
+    this.certificadoNombre,
+    this.certificadoContenido,
     this.informe = false,
   });
 
@@ -118,7 +124,102 @@ class Lote {
   String linea;
   String responsable;
   bool certificados;
+  String? certificadoNombre;
+  Uint8List? certificadoContenido;
   bool informe;
+
+  static int edadAproximadaDesdePeso(int pesoGramos, String linea) {
+    final normalizedLine = linea.toLowerCase();
+    final curve = switch (normalizedLine) {
+      'isa brown' => const [
+        (0, 40),
+        (2, 125),
+        (4, 285),
+        (6, 455),
+        (8, 660),
+        (10, 850),
+        (12, 1030),
+        (14, 1180),
+        (16, 1300),
+        (18, 1400),
+        (20, 1500),
+        (22, 1600),
+        (24, 1680),
+      ],
+      'lohmann brown' => const [
+        (0, 40),
+        (2, 125),
+        (4, 290),
+        (6, 460),
+        (8, 670),
+        (10, 870),
+        (12, 1050),
+        (14, 1200),
+        (16, 1320),
+        (18, 1420),
+        (20, 1520),
+        (22, 1620),
+        (24, 1700),
+      ],
+      'babcock' => const [
+        (0, 40),
+        (2, 120),
+        (4, 280),
+        (6, 450),
+        (8, 650),
+        (10, 840),
+        (12, 1020),
+        (14, 1170),
+        (16, 1290),
+        (18, 1390),
+        (20, 1490),
+        (22, 1590),
+        (24, 1670),
+      ],
+      'dekalb' => const [
+        (0, 40),
+        (2, 120),
+        (4, 280),
+        (6, 450),
+        (8, 655),
+        (10, 845),
+        (12, 1030),
+        (14, 1185),
+        (16, 1305),
+        (18, 1410),
+        (20, 1510),
+        (22, 1610),
+        (24, 1690),
+      ],
+      _ => const [
+        (0, 40),
+        (2, 120),
+        (4, 280),
+        (6, 450),
+        (8, 650),
+        (10, 840),
+        (12, 1020),
+        (14, 1170),
+        (16, 1290),
+        (18, 1390),
+        (20, 1490),
+        (22, 1590),
+        (24, 1670),
+      ],
+    };
+
+    if (pesoGramos <= curve.first.$2) return curve.first.$1;
+    for (var i = 1; i < curve.length; i++) {
+      final (week, upperWeight) = curve[i];
+      final (previousWeek, lowerWeight) = curve[i - 1];
+      if (pesoGramos <= upperWeight) {
+        final portion =
+            (pesoGramos - lowerWeight) / (upperWeight - lowerWeight);
+        return (previousWeek + (week - previousWeek) * portion).round();
+      }
+    }
+    return curve.last.$1;
+  }
 }
 
 /// Daily production record (Producción Diaria).
@@ -134,6 +235,7 @@ class ProduccionDiaria {
     required this.rotos,
     required this.descarte,
     required this.trabajador,
+    this.hora = '',
     this.alimentoKg = 0,
   });
 
@@ -147,9 +249,23 @@ class ProduccionDiaria {
   int rotos;
   int descarte;
   String trabajador;
+  String hora;
   double alimentoKg;
 
   int get total => buenos + rotos + descarte;
+}
+
+/// Record of feed supplied outside a daily production entry.
+class RegistroAlimentoSuministrado {
+  RegistroAlimentoSuministrado({
+    required this.id,
+    required this.fecha,
+    required this.cantidadKg,
+  });
+
+  final String id;
+  final DateTime fecha;
+  double cantidadKg;
 }
 
 /// Egg classification (Clasificación Huevos).
@@ -161,6 +277,8 @@ class Clasificacion {
     required this.tipos,
     required this.sobrantesSiguiente,
     required this.responsable,
+    required this.observaciones,
+    this.hora = '',
   });
 
   final String id;
@@ -171,6 +289,8 @@ class Clasificacion {
   Map<String, int> tipos;
   int sobrantesSiguiente;
   String responsable;
+  String observaciones;
+  String hora;
 
   static const List<String> tipoKeys = ['C', 'B', 'A', 'AA', 'AAA', 'Jumbo'];
   static const Map<String, double> precios = {
@@ -184,10 +304,13 @@ class Clasificacion {
 
   int get produccionHoy => tipos.values.fold(0, (a, b) => a + b);
 
+  int get totalPanales =>
+      tipos.values.fold(0, (total, cantidad) => total + cantidad ~/ 30);
+
   int get totalDinero {
     var total = 0.0;
     for (final entry in tipos.entries) {
-      total += (precios[entry.key] ?? 0) * entry.value;
+      total += (precios[entry.key] ?? 0) * (entry.value ~/ 30);
     }
     return total.round();
   }
@@ -204,6 +327,7 @@ class Mortalidad {
     required this.causa,
     required this.necropsia,
     required this.disposicion,
+    this.hora = '',
   });
 
   final String id;
@@ -214,6 +338,7 @@ class Mortalidad {
   String causa;
   String necropsia;
   String disposicion;
+  String hora;
 }
 
 /// Morbidity record (Morbilidad).
@@ -227,6 +352,7 @@ class Morbilidad {
     required this.accion,
     required this.responsable,
     required this.tratamiento,
+    this.hora = '',
   });
 
   final String id;
@@ -237,6 +363,7 @@ class Morbilidad {
   String accion;
   String responsable;
   String tratamiento;
+  String hora;
 }
 
 /// Treatment record (Tratamiento).
@@ -252,6 +379,7 @@ class Tratamiento {
     required this.diagnostico,
     required this.responsable,
     required this.estado,
+    this.hora = '',
   });
 
   final String id;
@@ -264,6 +392,7 @@ class Tratamiento {
   String diagnostico;
   String responsable;
   String estado;
+  String hora;
 }
 
 enum CategoriaFinanciera {
@@ -287,6 +416,10 @@ class TransaccionFinanciera {
     required this.categoria,
     required this.monto,
     required this.estado,
+    this.hora = '',
+    this.clasificacionId,
+    this.cantidad = 0,
+    this.precioUnitario = 0,
   });
 
   final String id;
@@ -296,6 +429,10 @@ class TransaccionFinanciera {
   CategoriaFinanciera categoria;
   double monto;
   String estado;
+  String hora;
+  final String? clasificacionId;
+  final double cantidad;
+  final double precioUnitario;
 
   bool get isIngreso => categoria.isIngreso;
 }
@@ -323,7 +460,11 @@ class AppNotification {
 
 /// A single report data row produced by the report generator.
 class ReportRow {
-  const ReportRow({required this.fecha, required this.galpon, required this.cantidad});
+  const ReportRow({
+    required this.fecha,
+    required this.galpon,
+    required this.cantidad,
+  });
   final String fecha;
   final String galpon;
   final int cantidad;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../routes.dart';
 import '../theme/app_theme.dart';
@@ -142,10 +143,14 @@ class DashboardShell extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(Icons.agriculture, color: AppColors.primary, size: 28),
+              SvgPicture.asset(
+                'assets/images/logo-sena-verde-complementario-svg-2022.svg',
+                width: 32,
+                height: 32,
+              ),
               const SizedBox(width: 12),
               const Text(
-                'AVISENA',
+                'SENA',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
             ],

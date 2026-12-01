@@ -4,6 +4,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../data/app_state.dart';
+import '../data/i18n.dart';
 import '../data/models.dart';
 import '../routes.dart';
 import '../theme/app_theme.dart';
@@ -133,28 +134,28 @@ class _ReportesPageState extends State<ReportesPage> {
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         build: (context) => [
-          pw.Header(level: 0, text: 'Reporte de $_tipo'),
-          pw.Paragraph(text: 'Galpón: $_galpon'),
+          pw.Header(level: 0, text: '${'Reporte de'.tr} ${_tipo.tr}'),
+          pw.Paragraph(text: '${'Galpón:'.tr} $_galpon'),
           pw.Paragraph(
             text:
-                'Período: ${_inicio == null ? 'Sin inicio' : Formatters.date(_inicio!)} - ${_fin == null ? 'Sin fin' : Formatters.date(_fin!)}',
+                '${'Período:'.tr} ${_inicio == null ? 'Sin inicio'.tr : Formatters.date(_inicio!)} - ${_fin == null ? 'Sin fin'.tr : Formatters.date(_fin!)}',
           ),
           pw.TableHelper.fromTextArray(
-            headers: const ['Fecha', 'Galpón', 'Cantidad'],
+            headers: ['Fecha'.tr, 'Galpón'.tr, 'Cantidad'.tr],
             data: [
               for (final row in _rows)
                 [row.fecha, row.galpon, Formatters.number(row.cantidad)],
             ],
           ),
           pw.SizedBox(height: 16),
-          pw.Text('Total: ${Formatters.number(_total)}'),
+          pw.Text('${'Total:'.tr} ${Formatters.number(_total)}'),
         ],
       ),
     );
 
     final bytes = await document.save();
     final printed = await Printing.layoutPdf(
-      name: 'avisena-reporte.pdf',
+      name: 'reporte-avicola.pdf',
       onLayout: (_) async => bytes,
     );
     if (mounted && printed) {
@@ -177,23 +178,25 @@ class _ReportesPageState extends State<ReportesPage> {
 
     return AppShell(
       currentRoute: AppRoutes.reportes,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const PageHeader(
-            title: 'Generación de reportes',
-            subtitle:
-                'Genera reportes relacionados con las actividades de tu unidad avícola como producción de huevos, clasificación de huevos, mortalidad y morbilidad de las aves.',
-          ),
-          const SizedBox(height: 24),
-          _filtersCard(),
-          const SizedBox(height: 24),
-          _resumenCard(),
-          const SizedBox(height: 24),
-          _comportamientoCard(),
-          const SizedBox(height: 24),
-          _detalleCard(),
-        ],
+      child: ListenableBuilder(
+        listenable: _state,
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PageHeader(
+              title: 'Generación de reportes'.tr,
+              subtitle: 'Filtra datos y consulta indicadores de la granja.'.tr,
+            ),
+            const SizedBox(height: 24),
+            _filtersCard(),
+            const SizedBox(height: 16),
+            _resumenCard(),
+            const SizedBox(height: 16),
+            _comportamientoCard(),
+            const SizedBox(height: 24),
+            _detalleCard(),
+          ],
+        ),
       ),
     );
   }
@@ -203,13 +206,13 @@ class _ReportesPageState extends State<ReportesPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Filtros del reporte',
+          Text(
+            'Filtros del reporte'.tr,
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Selecciona los criterios para generar el reporte.',
+          Text(
+            'Selecciona los criterios para generar el reporte.'.tr,
             style: TextStyle(color: AppColors.textMuted),
           ),
           const SizedBox(height: 20),
@@ -219,26 +222,26 @@ class _ReportesPageState extends State<ReportesPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const FieldLabel('Tipo de reporte'),
+                    FieldLabel('Tipo de reporte'.tr),
                     DropdownButtonFormField<String>(
                       initialValue: _tipo,
                       isExpanded: true,
-                      items: const [
+                      items: [
                         DropdownMenuItem(
                           value: _tipoProduccion,
-                          child: Text(_tipoProduccion),
+                          child: Text(_tipoProduccion.tr),
                         ),
                         DropdownMenuItem(
                           value: _tipoClasificacion,
-                          child: Text(_tipoClasificacion),
+                          child: Text(_tipoClasificacion.tr),
                         ),
                         DropdownMenuItem(
                           value: _tipoMortalidad,
-                          child: Text(_tipoMortalidad),
+                          child: Text(_tipoMortalidad.tr),
                         ),
                         DropdownMenuItem(
                           value: _tipoMorbilidad,
-                          child: Text(_tipoMorbilidad),
+                          child: Text(_tipoMorbilidad.tr),
                         ),
                       ],
                       onChanged: (v) => setState(() => _tipo = v ?? _tipo),
@@ -248,13 +251,16 @@ class _ReportesPageState extends State<ReportesPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const FieldLabel('Galpón'),
+                    FieldLabel('Galpón'.tr),
                     DropdownButtonFormField<String>(
                       initialValue: _galpon,
                       isExpanded: true,
                       items: [
                         for (final g in _galponOptions)
-                          DropdownMenuItem(value: g, child: Text(g)),
+                          DropdownMenuItem(
+                            value: g,
+                            child: Text(g == 'Todos los galpones' ? g.tr : g),
+                          ),
                       ],
                       onChanged: (v) => setState(() => _galpon = v ?? _galpon),
                     ),
@@ -263,14 +269,14 @@ class _ReportesPageState extends State<ReportesPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const FieldLabel('Fecha de inicio'),
+                    FieldLabel('Fecha de inicio'.tr),
                     _dateField(_inicio, () => _pickDate(true)),
                   ],
                 ),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const FieldLabel('Fecha de fin'),
+                    FieldLabel('Fecha de fin'.tr),
                     _dateField(_fin, () => _pickDate(false)),
                   ],
                 ),
@@ -284,7 +290,7 @@ class _ReportesPageState extends State<ReportesPage> {
                       child: ElevatedButton.icon(
                         onPressed: _generar,
                         icon: const Icon(Icons.assessment_outlined, size: 18),
-                        label: const Text('Generar reporte'),
+                        label: Text('Generar reporte'.tr),
                       ),
                     ),
                   ],
@@ -309,7 +315,7 @@ class _ReportesPageState extends State<ReportesPage> {
                       child: ElevatedButton.icon(
                         onPressed: _generar,
                         icon: const Icon(Icons.assessment_outlined, size: 18),
-                        label: const Text('Generar reporte'),
+                        label: Text('Generar reporte'.tr),
                       ),
                     ),
                   ],
@@ -331,7 +337,7 @@ class _ReportesPageState extends State<ReportesPage> {
                     child: ElevatedButton.icon(
                       onPressed: _generar,
                       icon: const Icon(Icons.assessment_outlined, size: 18),
-                      label: const Text('Generar reporte'),
+                      label: Text('Generar reporte'.tr),
                     ),
                   ),
                 ],
@@ -385,26 +391,40 @@ class _ReportesPageState extends State<ReportesPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Resumen del reporte',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          Text(
+            'Resumen del reporte'.tr,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Indicadores obtenidos a partir de los datos seleccionados.',
-            style: TextStyle(color: AppColors.textMuted),
+          Text(
+            'Indicadores obtenidos a partir de los datos seleccionados.'.tr,
+            style: const TextStyle(color: AppColors.textMuted),
           ),
           const SizedBox(height: 20),
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              for (final c in cards)
-                SizedBox(
-                  width: 180,
-                  child: StatCard(label: c.$1, value: c.$2, icon: c.$3),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 720;
+              final crossAxisCount = constraints.maxWidth < 380 ? 1 : 2;
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: crossAxisCount,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: crossAxisCount == 1
+                      ? 2.4
+                      : isWide
+                      ? 2.1
+                      : 1.4,
                 ),
-            ],
+                itemCount: cards.length,
+                itemBuilder: (context, index) {
+                  final c = cards[index];
+                  return StatCard(label: c.$1.tr, value: c.$2, icon: c.$3);
+                },
+              );
+            },
           ),
         ],
       ),
@@ -416,17 +436,17 @@ class _ReportesPageState extends State<ReportesPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Comportamiento del reporte',
+          Text(
+            'Comportamiento del reporte'.tr,
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
           ),
           const SizedBox(height: 20),
           if (_rows.isEmpty)
-            const SizedBox(
+            SizedBox(
               height: 160,
               child: Center(
                 child: Text(
-                  'No hay datos suficientes para generar el gráfico.',
+                  'No hay datos suficientes para generar el gráfico.'.tr,
                   style: TextStyle(color: AppColors.textMuted),
                 ),
               ),
@@ -444,68 +464,138 @@ class _ReportesPageState extends State<ReportesPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Detalle de registros',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Registros encontrados según los filtros seleccionados',
-                        style: TextStyle(color: AppColors.textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: _rows.isEmpty ? null : _exportPdf,
-                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                  label: const Text('Exportar PDF'),
-                ),
-              ],
-            ),
-          ),
+          _detalleHeader(),
           const Divider(height: 1),
           if (_rows.isEmpty)
-            const EmptyState(
+            EmptyState(
               icon: Icons.table_chart_outlined,
-              message: 'No hay datos para mostrar.',
+              message: 'No hay datos para mostrar.'.tr,
             )
           else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columns: const [
-                  DataColumn(label: Text('FECHA')),
-                  DataColumn(label: Text('GALPÓN')),
-                  DataColumn(label: Text('CANTIDAD')),
-                ],
-                rows: [
-                  for (final r in _rows)
-                    DataRow(
-                      cells: [
-                        DataCell(Text(r.fecha)),
-                        DataCell(Text(r.galpon)),
-                        DataCell(Text(Formatters.number(r.cantidad))),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 600) {
+                  return Column(
+                    children: [
+                      for (var i = 0; i < _rows.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        _reportRowCard(_rows[i]),
                       ],
-                    ),
-                ],
-              ),
+                    ],
+                  );
+                }
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    columns: [
+                      DataColumn(label: Text('FECHA'.tr)),
+                      DataColumn(label: Text('GALPÓN'.tr)),
+                      DataColumn(label: Text('CANTIDAD'.tr)),
+                    ],
+                    rows: [
+                      for (final r in _rows)
+                        DataRow(
+                          cells: [
+                            DataCell(Text(r.fecha)),
+                            DataCell(Text(r.galpon)),
+                            DataCell(Text(Formatters.number(r.cantidad))),
+                          ],
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
         ],
       ),
     );
   }
+
+  Widget _detalleHeader() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final title = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Detalle de registros'.tr,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Registros encontrados según los filtros seleccionados'.tr,
+              style: const TextStyle(color: AppColors.textMuted),
+            ),
+          ],
+        );
+        final exportButton = OutlinedButton.icon(
+          onPressed: _rows.isEmpty ? null : _exportPdf,
+          icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+          label: Text('Exportar PDF'.tr),
+        );
+        if (constraints.maxWidth < 560) {
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                title,
+                const SizedBox(height: 12),
+                exportButton,
+              ],
+            ),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Expanded(child: title),
+              exportButton,
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _reportRowCard(ReportRow row) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.table_rows_outlined,
+            color: AppColors.textMuted,
+            size: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(row.galpon, style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 3),
+                Text(
+                  row.fecha,
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            Formatters.number(row.cantidad),
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ],
+      ),
+    );
+  }
+
 }
 
 class _SimpleBarChart extends StatelessWidget {

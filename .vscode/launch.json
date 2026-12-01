@@ -5,11 +5,12 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "type": "chrome",
+            "type": "dart",
             "request": "launch",
-            "name": "Iniciar Chrome para localhost",
-            "url": "http://localhost:8080",
-            "webRoot": "${workspaceFolder}"
+            "name": "Flutter Avícola (Chrome)",
+            "program": "${workspaceFolder}\\lib\\main.dart",
+            "cwd": "${workspaceFolder}",
+            "deviceId": "chrome"
         }
     ]
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/app_state.dart';
-import '../data/models.dart';
+import '../data/i18n.dart';
 import '../routes.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_shell.dart';
@@ -17,35 +17,38 @@ class DashboardPage extends StatelessWidget {
 
     return AppShell(
       currentRoute: AppRoutes.dashboard,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _WelcomeCard(name: name),
-          const SizedBox(height: 24),
-          _buildStats(state),
-          const SizedBox(height: 24),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 980) {
-                return Column(
+      child: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _WelcomeCard(name: name),
+            const SizedBox(height: 24),
+            _buildStats(state),
+            const SizedBox(height: 24),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 980) {
+                  return Column(
+                    children: [
+                      _RecentReports(state: state),
+                      const SizedBox(height: 24),
+                      _RecentActivity(state: state),
+                    ],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _RecentReports(state: state),
-                    const SizedBox(height: 24),
-                    _RecentActivity(state: state),
+                    Expanded(flex: 2, child: _RecentReports(state: state)),
+                    const SizedBox(width: 24),
+                    Expanded(child: _RecentActivity(state: state)),
                   ],
                 );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 2, child: _RecentReports(state: state)),
-                  const SizedBox(width: 24),
-                  Expanded(child: _RecentActivity(state: state)),
-                ],
-              );
-            },
-          ),
-        ],
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -58,13 +61,13 @@ class DashboardPage extends StatelessWidget {
         '+${state.usuariosInhabilitados == 0 ? 0 : 12}%',
         true,
       ),
-      ('Reportes Semanales', '${state.reportesSemanales}', '-5%', false),
-      ('Alertas de Alimento', '${state.alertasAlimento}', '+1%', true),
-      ('Salud del Sistema', '${state.saludSistema}%', '0%', true),
+      ('Reportes Semanales'.tr, '${state.reportesSemanales}', '-5%', false),
+      ('Alertas de Alimento'.tr, '${state.alertasAlimento}', '+1%', true),
+      ('Salud del Sistema'.tr, '${state.saludSistema}%', '0%', true),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth < 640
+        final columns = constraints.maxWidth < 360
             ? 1
             : constraints.maxWidth < 1100
             ? 2
@@ -75,7 +78,11 @@ class DashboardPage extends StatelessWidget {
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 16,
           crossAxisSpacing: 16,
-          childAspectRatio: columns == 1 ? 2.8 : 2.1,
+          childAspectRatio: columns == 1
+              ? 2.8
+              : columns == 2
+              ? 1.65
+              : 2.1,
           children: [
             for (final s in stats)
               StatCard(label: s.$1, value: s.$2, change: s.$3, positive: s.$4),
@@ -93,22 +100,58 @@ class _WelcomeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final now = DateTime.now();
     return SectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  '${_greeting(now.hour).tr}$name',
+                  style:
+                      (MediaQuery.sizeOf(context).width < 600
+                              ? Theme.of(context).textTheme.titleLarge
+                              : Theme.of(context).textTheme.headlineMedium)
+                          ?.copyWith(fontWeight: FontWeight.w900),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.success.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.circle, size: 8, color: AppColors.success),
+                    const SizedBox(width: 6),
+                    Text(
+                      'En línea'.tr,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.success,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
           Text(
-            '¡Bienvenido, $name!',
+            'Bienvenido al sistema de gestión avícola AVISENA. Desde aquí podrás administrar la producción, monitorear la salud de las aves, registrar eventos importantes y consultar reportes de la granja.'
+                .tr,
             style: Theme.of(
               context,
-            ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Bienvenido al sistema de gestión avícola AVISENA. Desde aquí podrás '
-            'administrar la producción, monitorear la salud de las aves, registrar '
-            'eventos importantes y consultar reportes de la granja.',
-            style: Theme.of(context).textTheme.bodyLarge,
+            ).textTheme.bodyMedium?.copyWith(color: AppColors.textMuted),
           ),
           const SizedBox(height: 12),
           Row(
@@ -119,15 +162,111 @@ class _WelcomeCard extends StatelessWidget {
                 color: AppColors.textMuted,
               ),
               const SizedBox(width: 6),
-              Text(
-                Formatters.today(),
-                style: Theme.of(context).textTheme.bodySmall,
+              Expanded(
+                child: Text(
+                  _formatWelcomeDate(now, AppState.instance.languageCode),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
             ],
           ),
         ],
       ),
     );
+  }
+
+  String _greeting(int hour) {
+    if (hour < 5 || hour >= 19) return 'Buenas noches, ';
+    if (hour < 12) return 'Buenos días, ';
+    return 'Buenas tardes, ';
+  }
+
+  String _formatWelcomeDate(DateTime date, String languageCode) {
+    const weekdays = {
+      'es': [
+        'lunes',
+        'martes',
+        'miércoles',
+        'jueves',
+        'viernes',
+        'sábado',
+        'domingo',
+      ],
+      'en': [
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+        'Saturday',
+        'Sunday',
+      ],
+      'pt': [
+        'segunda-feira',
+        'terça-feira',
+        'quarta-feira',
+        'quinta-feira',
+        'sexta-feira',
+        'sábado',
+        'domingo',
+      ],
+    };
+    const months = {
+      'es': [
+        'enero',
+        'febrero',
+        'marzo',
+        'abril',
+        'mayo',
+        'junio',
+        'julio',
+        'agosto',
+        'septiembre',
+        'octubre',
+        'noviembre',
+        'diciembre',
+      ],
+      'en': [
+        'January',
+        'February',
+        'March',
+        'April',
+        'May',
+        'June',
+        'July',
+        'August',
+        'September',
+        'October',
+        'November',
+        'December',
+      ],
+      'pt': [
+        'janeiro',
+        'fevereiro',
+        'março',
+        'abril',
+        'maio',
+        'junho',
+        'julho',
+        'agosto',
+        'setembro',
+        'outubro',
+        'novembro',
+        'dezembro',
+      ],
+    };
+    final weekdayNames = weekdays[languageCode] ?? weekdays['es']!;
+    final monthNames = months[languageCode] ?? months['es']!;
+    final weekday = weekdayNames[date.weekday - 1];
+    final month = monthNames[date.month - 1];
+
+    if (languageCode == 'en') {
+      return '$weekday, $month ${date.day}, ${date.year}';
+    }
+
+    final capitalizedWeekday =
+        '${weekday[0].toUpperCase()}${weekday.substring(1)}';
+    return '$capitalizedWeekday, ${date.day} de $month de ${date.year}';
   }
 }
 
@@ -152,8 +291,8 @@ class _RecentReports extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               runSpacing: 4,
               children: [
-                const Text(
-                  'Reportes Recientes',
+                Text(
+                  'Reportes Recientes'.tr,
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                 ),
                 TextButton(
@@ -161,27 +300,27 @@ class _RecentReports extends StatelessWidget {
                     context,
                     AppRoutes.reportes,
                   ),
-                  child: const Text('Ver todos'),
+                  child: Text('Ver todos'.tr),
                 ),
               ],
             ),
           ),
           const Divider(height: 1),
           if (rows.isEmpty)
-            const EmptyState(
+            EmptyState(
               icon: Icons.description_outlined,
-              message: 'Aún no hay reportes registrados.',
+              message: 'Aún no hay reportes registrados.'.tr,
             )
           else
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: DataTable(
-                columns: const [
-                  DataColumn(label: Text('ID')),
-                  DataColumn(label: Text('TIPO')),
-                  DataColumn(label: Text('USUARIO')),
-                  DataColumn(label: Text('FECHA')),
-                  DataColumn(label: Text('ESTADO')),
+                columns: [
+                  DataColumn(label: Text('ID'.tr)),
+                  DataColumn(label: Text('TIPO'.tr)),
+                  DataColumn(label: Text('USUARIO'.tr)),
+                  DataColumn(label: Text('FECHA'.tr)),
+                  DataColumn(label: Text('ESTADO'.tr)),
                 ],
                 rows: rows,
               ),
@@ -213,7 +352,7 @@ class _RecentReports extends StatelessWidget {
     return DataRow(
       cells: [
         DataCell(Text(id, style: const TextStyle(fontWeight: FontWeight.w700))),
-        DataCell(Text(type)),
+        DataCell(Text(type.tr)),
         DataCell(
           Text(user, style: const TextStyle(color: AppColors.textMuted)),
         ),
@@ -222,7 +361,7 @@ class _RecentReports extends StatelessWidget {
         ),
         DataCell(
           StatusChip(
-            label: done ? 'Completado' : 'Pendiente',
+            label: (done ? 'Completado' : 'Pendiente').tr,
             color: done ? AppColors.success : AppColors.warning,
           ),
         ),
@@ -244,13 +383,13 @@ class _RecentActivity extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Actividad Reciente',
+          Text(
+            'Actividad Reciente'.tr,
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
           ),
           const SizedBox(height: 20),
           if (items.isEmpty)
-            const Text('Sin actividad reciente.')
+            Text('Sin actividad reciente.'.tr)
           else
             ...items.map(
               (n) => Padding(

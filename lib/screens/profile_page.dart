@@ -53,11 +53,12 @@ class _ProfilePageState extends State<ProfilePage> {
       currentRoute: AppRoutes.profile,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 900;
+          final wide = constraints.maxWidth >= 720;
+          final compact = constraints.maxWidth < 420;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _avatarCard(session, wide),
+              _avatarCard(session, compact),
               const SizedBox(height: 24),
               SectionCard(
                 child: Column(
@@ -78,7 +79,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     const SizedBox(height: 16),
                     _responsiveRow(wide, [
                       _field('Número de Teléfono', _phone),
-                      _field('Fecha de Nacimiento', _birthDate),
+                      _dateField('Fecha de Nacimiento', _birthDate),
                     ]),
                     const SizedBox(height: 16),
                     _responsiveRow(wide, [_roleField(session), _sexoField()]),
@@ -88,15 +89,22 @@ class _ProfilePageState extends State<ProfilePage> {
                       _field('Barrio / Vereda', _barrio),
                     ]),
                     const SizedBox(height: 24),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        FilledButton.icon(
-                          onPressed: _save,
-                          icon: const Icon(Icons.save_outlined, size: 18),
-                          label: const Text('Guardar Cambios'),
-                        ),
-                      ],
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: compact
+                          ? SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: _save,
+                                icon: const Icon(Icons.save_outlined, size: 18),
+                                label: const Text('Guardar Cambios'),
+                              ),
+                            )
+                          : FilledButton.icon(
+                              onPressed: _save,
+                              icon: const Icon(Icons.save_outlined, size: 18),
+                              label: const Text('Guardar Cambios'),
+                            ),
                     ),
                   ],
                 ),
@@ -129,70 +137,72 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _avatarCard(AppUserSession session, bool wide) {
-    return SectionCard(
-      child: Row(
-        children: [
-          Stack(
-            children: [
-              CircleAvatar(
-                radius: 44,
-                backgroundColor: AppColors.primary,
-                child: Text(
-                  session.name.isEmpty ? '?' : session.name[0].toUpperCase(),
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: const BoxDecoration(
-                    color: AppColors.emerald900,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.photo_camera,
-                    color: Colors.white,
-                    size: 14,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 20),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  session.name,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                Text(
-                  session.role.label,
-                  style: const TextStyle(color: AppColors.textMuted),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: () =>
-                      showAppSnackBar(context, 'Selección de imagen (demo)'),
-                  icon: const Icon(Icons.upload, size: 18),
-                  label: const Text('Cambiar Foto'),
-                ),
-              ],
+  Widget _avatarCard(AppUserSession session, bool compact) {
+    final avatar = Stack(
+      children: [
+        CircleAvatar(
+          radius: 44,
+          backgroundColor: AppColors.primary,
+          child: Text(
+            session.name.isEmpty ? '?' : session.name[0].toUpperCase(),
+            style: const TextStyle(
+              color: Colors.black,
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
             ),
           ),
-        ],
-      ),
+        ),
+        Positioned(
+          right: 0,
+          bottom: 0,
+          child: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: const BoxDecoration(
+              color: AppColors.emerald900,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.photo_camera,
+              color: Colors.white,
+              size: 14,
+            ),
+          ),
+        ),
+      ],
+    );
+    final details = Column(
+      crossAxisAlignment: compact
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
+      children: [
+        Text(
+          session.name,
+          textAlign: compact ? TextAlign.center : TextAlign.start,
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+        ),
+        Text(
+          session.role.label,
+          style: const TextStyle(color: AppColors.textMuted),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () =>
+              showAppSnackBar(context, 'Selección de imagen (demo)'),
+          icon: const Icon(Icons.upload, size: 18),
+          label: const Text('Cambiar Foto'),
+        ),
+      ],
+    );
+    return SectionCard(
+      child: compact
+          ? Column(children: [avatar, const SizedBox(height: 16), details])
+          : Row(
+              children: [
+                avatar,
+                const SizedBox(width: 20),
+                Expanded(child: details),
+              ],
+            ),
     );
   }
 
@@ -202,6 +212,20 @@ class _ProfilePageState extends State<ProfilePage> {
       children: [
         FieldLabel(label),
         TextField(controller: controller),
+      ],
+    );
+  }
+
+  Widget _dateField(String label, TextEditingController controller) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FieldLabel(label),
+        AppDateField(
+          controller: controller,
+          firstDate: DateTime(1900),
+          lastDate: DateTime.now(),
+        ),
       ],
     );
   }

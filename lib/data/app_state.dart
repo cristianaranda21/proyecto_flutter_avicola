@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
 
@@ -16,8 +17,6 @@ class AppState extends ChangeNotifier {
   AppUserSession? get session => _session;
   bool get isAuthenticated => _session != null;
   bool get isAdmin => _session?.role == AppRole.admin;
-
-  ThemeMode themeMode = ThemeMode.light;
 
   void login(AppRole role) {
     _session = AppUserSession.forRole(role);
@@ -42,15 +41,131 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  final ValueNotifier<ThemeMode> themeModeListenable = ValueNotifier(
+    ThemeMode.system,
+  );
+  ThemeMode get themeMode => themeModeListenable.value;
+  set themeMode(ThemeMode mode) => themeModeListenable.value = mode;
+  String language = 'Español (Colombia - SENA)';
+  bool rememberSession = true;
+  bool desktopNotifications = false;
+  bool autoSave = true;
+  String defaultEntryTime = '08:00';
+
+  Future<void> loadSettings() async {
+    final preferences = await SharedPreferences.getInstance();
+    final savedTheme = preferences.getString('settings.theme');
+    themeMode = ThemeMode.values.firstWhere(
+      (mode) => mode.name == savedTheme,
+      orElse: () => ThemeMode.system,
+    );
+    language =
+        preferences.getString('settings.language') ??
+        'Español (Colombia - SENA)';
+    rememberSession = preferences.getBool('settings.rememberSession') ?? true;
+    desktopNotifications =
+        preferences.getBool('settings.desktopNotifications') ?? false;
+    autoSave = preferences.getBool('settings.autoSave') ?? true;
+    defaultEntryTime =
+        preferences.getString('settings.defaultEntryTime') ?? '08:00';
+    notifyListeners();
+  }
+
+  Future<void> saveSettings() async {
+    final preferences = await SharedPreferences.getInstance();
+    final saved = await Future.wait([
+      preferences.setString('settings.theme', themeMode.name),
+      preferences.setString('settings.language', language),
+      preferences.setBool('settings.rememberSession', rememberSession),
+      preferences.setBool(
+        'settings.desktopNotifications',
+        desktopNotifications,
+      ),
+      preferences.setBool('settings.autoSave', autoSave),
+      preferences.setString('settings.defaultEntryTime', defaultEntryTime),
+    ]);
+    if (saved.contains(false)) {
+      throw Exception(
+        'No se pudo guardar la configuración en este dispositivo.',
+      );
+    }
+  }
+
   void setThemeMode(ThemeMode mode) {
     themeMode = mode;
     notifyListeners();
+  }
+
+  void setLanguage(String value) {
+    language = value;
+    notifyListeners();
+  }
+
+  void setRememberSession(bool value) {
+    rememberSession = value;
+    notifyListeners();
+  }
+
+  void setDesktopNotifications(bool value) {
+    desktopNotifications = value;
+    notifyListeners();
+  }
+
+  void setAutoSave(bool value) {
+    autoSave = value;
+    notifyListeners();
+  }
+
+  void setDefaultEntryTime(String value) {
+    defaultEntryTime = value;
+    notifyListeners();
+  }
+
+  void resetSettings() {
+    themeMode = ThemeMode.system;
+    language = 'Español (Colombia - SENA)';
+    rememberSession = true;
+    desktopNotifications = false;
+    autoSave = true;
+    defaultEntryTime = '08:00';
+    notifyListeners();
+  }
+
+  String get languageCode {
+    if (language.startsWith('English')) return 'en';
+    if (language.startsWith('Português')) return 'pt';
+    return 'es';
+  }
+
+  void updateLote(Lote updated) {
+    final index = lotes.indexWhere((l) => l.id == updated.id);
+    if (index != -1) {
+      lotes[index] = updated;
+      notifyListeners();
+    }
+  }
+
+  void updateUser(StaffUser updated) {
+    final index = users.indexWhere((u) => u.id == updated.id);
+    if (index != -1) {
+      users[index] = updated;
+      notifyListeners();
+    }
+  }
+
+  void updateProduccion(ProduccionDiaria updated) {
+    final index = producciones.indexWhere((p) => p.id == updated.id);
+    if (index != -1) {
+      producciones[index] = updated;
+      notifyListeners();
+    }
   }
 
   // ------------------------------------------------------------ collections
   final List<StaffUser> users = [];
   final List<Lote> lotes = [];
   final List<ProduccionDiaria> producciones = [];
+  final List<RegistroAlimentoSuministrado> alimentosSuministrados = [];
   final List<Clasificacion> clasificaciones = [];
   final List<Mortalidad> mortalidades = [];
   final List<Morbilidad> morbilidades = [];
@@ -173,7 +288,7 @@ class AppState extends ChangeNotifier {
         id: _nextId('LOT'),
         fechaIngreso: '12/04/2026',
         horaIngreso: '08:30 AM',
-        galpon: 'Galpón A-1',
+        galpon: 'Galpón 1',
         pesoPromedio: '1.2 kg',
         semanasVida: 12,
         numAves: 5000,
@@ -188,7 +303,7 @@ class AppState extends ChangeNotifier {
         id: _nextId('LOT'),
         fechaIngreso: '15/04/2026',
         horaIngreso: '09:00 AM',
-        galpon: 'Galpón B-1',
+        galpon: 'Galpón 2',
         pesoPromedio: '0.8 kg',
         semanasVida: 8,
         numAves: 4500,
@@ -213,8 +328,7 @@ class AppState extends ChangeNotifier {
   String nextLoteId() => _nextId('LOT');
 
   List<String> get galpones {
-    if (lotes.isEmpty) return const ['Galpón 01', 'Galpón 02'];
-    return lotes.map((l) => l.galpon).toSet().toList();
+    return const ['Galpón 1', 'Galpón 2'];
   }
 
   // ------------------------------------------------------------ produccion
@@ -224,7 +338,7 @@ class AppState extends ChangeNotifier {
       ProduccionDiaria(
         id: _nextId('PRD'),
         fecha: Formatters.today(),
-        galpon: 'Galpón 01',
+        galpon: 'Galpón 1',
         lote: 'Lote 2026-A',
         linea: 'Hy-Line Brown',
         edadSemanas: 22,
@@ -254,10 +368,70 @@ class AppState extends ChangeNotifier {
   int get recoleccionesHoy => producciones.length;
 
   double get alimentoConsumidoHoy =>
-      producciones.fold(0, (a, p) => a + p.alimentoKg);
+      producciones.fold<double>(0, (a, p) => a + p.alimentoKg) +
+      alimentosSuministrados.fold<double>(
+        0,
+        (total, registro) => total + registro.cantidadKg,
+      );
 
-  int get edadAvesActual =>
-      producciones.isEmpty ? 0 : producciones.first.edadSemanas;
+  void addAlimentoConsumido(double kg) {
+    alimentosSuministrados.insert(
+      0,
+      RegistroAlimentoSuministrado(
+        id: _nextId('ALI'),
+        fecha: DateTime.now(),
+        cantidadKg: kg,
+      ),
+    );
+    notifyListeners();
+  }
+
+  void updateAlimentoSuministrado(String id, double cantidadKg) {
+    final index = alimentosSuministrados.indexWhere(
+      (registro) => registro.id == id,
+    );
+    if (index == -1) return;
+    alimentosSuministrados[index].cantidadKg = cantidadKg;
+    notifyListeners();
+  }
+
+  void removeAlimentoSuministrado(String id) {
+    alimentosSuministrados.removeWhere((registro) => registro.id == id);
+    notifyListeners();
+  }
+
+  int get edadAvesActual => producciones.isEmpty
+      ? 0
+      : edadAvesActualParaGalpon(producciones.first.galpon);
+
+  int edadAvesActualParaGalpon(String galpon) {
+    for (final lote in lotes) {
+      if (lote.galpon == galpon) return lote.semanasVida;
+    }
+    if (producciones.isEmpty) return 0;
+    for (final produccion in producciones) {
+      if (produccion.galpon == galpon) return produccion.edadSemanas;
+    }
+    return 0;
+  }
+
+  String? lineaGeneticaParaGalpon(String galpon) {
+    for (final lote in lotes) {
+      if (lote.galpon == galpon &&
+          lote.linea.trim().isNotEmpty &&
+          lote.linea.trim() != '--') {
+        return lote.linea;
+      }
+    }
+    for (final produccion in producciones) {
+      if (produccion.galpon == galpon &&
+          produccion.linea.trim().isNotEmpty &&
+          produccion.linea.trim() != 'N/A') {
+        return produccion.linea;
+      }
+    }
+    return null;
+  }
 
   String get galponMonitoreado =>
       producciones.isEmpty ? '--' : producciones.first.galpon;
@@ -278,19 +452,6 @@ class AppState extends ChangeNotifier {
 
   void addClasificacion(Clasificacion c) {
     clasificaciones.insert(0, c);
-    // Register the income produced by the classification.
-    transacciones.insert(
-      0,
-      TransaccionFinanciera(
-        id: _nextId('FIN'),
-        fecha: c.fecha,
-        galpon: c.galpon,
-        concepto: 'Venta de clasificación (${c.produccionHoy} huevos)',
-        categoria: CategoriaFinanciera.ventaHuevos,
-        monto: c.totalDinero.toDouble(),
-        estado: 'Completado',
-      ),
-    );
     notificaciones.insert(
       0,
       AppNotification(
@@ -345,6 +506,7 @@ class AppState extends ChangeNotifier {
         categoria: CategoriaFinanciera.salud,
         monto: m.cantidad * 1500,
         estado: 'Pendiente',
+        hora: m.hora,
       ),
     );
   }
@@ -423,6 +585,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  TransaccionFinanciera transferClasificacionToFinanzas(Clasificacion c) {
+    for (final transaccion in transacciones) {
+      if (transaccion.clasificacionId == c.id) return transaccion;
+    }
+
+    final transaccion = TransaccionFinanciera(
+      id: _nextId('FIN'),
+      fecha: c.fecha,
+      galpon: c.galpon,
+      concepto: 'Venta de clasificación (${c.produccionHoy} huevos)',
+      categoria: CategoriaFinanciera.ventaHuevos,
+      monto: c.totalDinero.toDouble(),
+      estado: 'Completado',
+      hora: c.hora,
+      clasificacionId: c.id,
+      cantidad: c.totalPanales.toDouble(),
+      precioUnitario: c.totalPanales == 0
+          ? 0
+          : c.totalDinero.toDouble() / c.totalPanales,
+    );
+    addTransaccion(transaccion);
+    return transaccion;
+  }
+
   void removeTransaccion(String id) {
     transacciones.removeWhere((t) => t.id == id);
     notifyListeners();
@@ -468,7 +654,7 @@ class AppState extends ChangeNotifier {
       AppNotification(
         id: _nextId('NTF'),
         tipo: 'Mortalidad',
-        titulo: 'Alta Mortalidad: Galpón 4',
+        titulo: 'Alta Mortalidad: Galpón 2',
         detalle: 'El índice ha superado el umbral del 2%.',
         fecha: 'Hace 5 min',
         critica: true,
