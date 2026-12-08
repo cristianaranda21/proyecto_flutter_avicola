@@ -393,49 +393,81 @@ class _RecentActivity extends StatelessWidget {
           else
             ...items.map(
               (n) => Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color:
-                            (n.critica ? AppColors.danger : AppColors.success)
-                                .withValues(alpha: 0.12),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        _iconFor(n.tipo),
-                        size: 16,
-                        color: n.critica ? AppColors.danger : AppColors.success,
-                      ),
+                padding: const EdgeInsets.only(bottom: 12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  onTap: () {
+                    if (!n.leida) state.markNotificationRead(n.id);
+                    Navigator.pushReplacementNamed(
+                      context,
+                      n.route ?? AppRoutes.notificaciones,
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 4,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            n.titulo,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color:
+                                (n.critica
+                                        ? AppColors.danger
+                                        : AppColors.success)
+                                    .withValues(alpha: 0.12),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            _iconFor(n.tipo),
+                            size: 16,
+                            color: n.critica
+                                ? AppColors.danger
+                                : AppColors.success,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                n.titulo,
+                                style: TextStyle(
+                                  fontWeight: n.leida
+                                      ? FontWeight.w600
+                                      : FontWeight.w800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${n.effectiveModule} · ${n.fecha}',
+                                style: const TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (!n.leida)
+                          Container(
+                            width: 8,
+                            height: 8,
+                            margin: const EdgeInsets.only(top: 6),
+                            decoration: const BoxDecoration(
+                              color: AppColors.primary,
+                              shape: BoxShape.circle,
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            n.fecha,
-                            style: const TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -462,10 +494,19 @@ class _RecentActivity extends StatelessWidget {
     switch (tipo) {
       case 'Mortalidad':
         return Icons.heart_broken_outlined;
-      case 'Inventario':
+      case 'Morbilidad':
+        return Icons.monitor_heart_outlined;
+      case 'Tratamiento':
+        return Icons.medication_outlined;
+      case 'Lotes':
         return Icons.inventory_2_outlined;
+      case 'Finanzas':
+        return Icons.attach_money_outlined;
+      case 'Inventario':
+        return Icons.warehouse_outlined;
       case 'Ambiente':
         return Icons.thermostat;
+      case 'Producción':
       default:
         return Icons.trending_up;
     }

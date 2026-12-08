@@ -30,6 +30,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
         final buenos = args['buenos'] as int? ?? 0;
         final galpon = args['galpon'] as String?;
         final fecha = args['fecha'] as String?;
+        final produccionId = args['produccionId'] as String?;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             _showAddWizardDialog(
@@ -37,6 +38,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
               initialBuenos: buenos,
               initialGalpon: galpon,
               initialFecha: fecha,
+              produccionId: produccionId,
             );
           }
         });
@@ -56,32 +58,66 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
 
     return AppShell(
       currentRoute: AppRoutes.clasificacion,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PageHeader(
-            title: 'Registro de Clasificación de Huevos',
-            subtitle:
-                'Control y seguimiento de recolección diaria — Unidad Avícola SENA',
-            action: LayoutBuilder(
-              builder: (context, constraints) => SizedBox(
-                width: constraints.maxWidth < 460 ? double.infinity : null,
-                child: ElevatedButton.icon(
-                  onPressed: () => _showAddWizardDialog(context),
-                  icon: const Icon(Icons.add, size: 20),
-                  label: const Text('Agregar Nueva Clasificación'),
+      child: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) {
+          final produccionesPendientes = state.producciones
+              .where((p) => !state.isProduccionClasificada(p.id))
+              .toList();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PageHeader(
+                title: 'Registro de Clasificación de Huevos',
+                subtitle:
+                    'Control y seguimiento de recolección diaria — Unidad Avícola SENA',
+                action: LayoutBuilder(
+                  builder: (context, constraints) => SizedBox(
+                    width: constraints.maxWidth < 460 ? double.infinity : null,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        if (produccionesPendientes.isEmpty) {
+                          showAppSnackBar(
+                            context,
+                            'No hay producciones pendientes. Registra huevos en Producción para clasificar.',
+                          );
+                          Navigator.pushReplacementNamed(
+                            context,
+                            AppRoutes.produccion,
+                          );
+                          return;
+                        }
+                        _showSelectProduccionDialog(
+                          context,
+                          produccionesPendientes,
+                        );
+                      },
+                      icon: Icon(
+                        produccionesPendientes.isEmpty
+                            ? Icons.egg_outlined
+                            : Icons.checklist_outlined,
+                        size: 20,
+                      ),
+                      label: Text(
+                        produccionesPendientes.isEmpty
+                            ? 'Ir a Producción'
+                            : 'Clasificar Producción (${produccionesPendientes.length})',
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          _buildHistorial(state),
-        ],
+              const SizedBox(height: 24),
+              _buildHistorial(context, state),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _buildHistorial(AppState state) {
+  Widget _buildHistorial(BuildContext context, AppState state) {
+    final theme = Theme.of(context);
     final filtro = _filtroGalpon.text.trim().toLowerCase();
     final clasificacionesFiltradas = state.clasificaciones.where((c) {
       if (filtro.isEmpty) return true;
@@ -135,7 +171,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
               icon: Icons.egg_alt_outlined,
               message: 'No se encontraron registros de clasificación',
               hint:
-                  'Agrega una nueva clasificación para comenzar el historial.',
+                  'Clasifica una recolección pendiente desde Producción para comenzar el historial.',
             )
           else if (MediaQuery.sizeOf(context).width < 700)
             Padding(
@@ -170,12 +206,22 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                                 ),
                               ],
                             ),
-                            Text(
-                              '${c.id} · ${c.fecha}${c.hora.isEmpty ? '' : ' · ${c.hora}'}',
-                              style: const TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 12,
-                              ),
+                            const SizedBox(height: 2),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '${c.id} · ${c.fecha}${c.hora.isEmpty ? '' : ' · ${c.hora}'}',
+                                  style: const TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                if (c.produccionId != null)
+                                  _linkedBadge(c.produccionId!),
+                              ],
                             ),
                             const SizedBox(height: 8),
                             Text(
@@ -188,27 +234,8 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                                 fontSize: 12,
                               ),
                             ),
-                            Wrap(
-                              children: [
-                                IconButton(
-                                  tooltip: 'Mandar a Finanzas',
-                                  icon: const Icon(
-                                    Icons.attach_money,
-                                    color: AppColors.success,
-                                  ),
-                                  onPressed: () => _mandarAFinanzas(context, c),
-                                ),
-                                IconButton(
-                                  tooltip: 'Eliminar Registro',
-                                  icon: const Icon(
-                                    Icons.delete_outline,
-                                    color: AppColors.danger,
-                                  ),
-                                  onPressed: () =>
-                                      _confirmarEliminado(context, state, c.id),
-                                ),
-                              ],
-                            ),
+                            const SizedBox(height: 10),
+                            _actionButtons(context, state, c),
                           ],
                         ),
                       ),
@@ -238,12 +265,21 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(
-                                c.id,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    c.id,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  if (c.produccionId != null) ...[
+                                    const SizedBox(width: 6),
+                                    _linkedBadge(c.produccionId!),
+                                  ],
+                                ],
                               ),
                               Text(
                                 c.hora.isEmpty
@@ -264,7 +300,8 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                               style: const TextStyle(fontSize: 12),
                             ),
                             visualDensity: VisualDensity.compact,
-                            backgroundColor: Colors.grey.shade100,
+                            backgroundColor:
+                                theme.colorScheme.surfaceContainerHighest,
                           ),
                         ),
                         DataCell(
@@ -309,37 +346,404 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                           ),
                         ),
                         DataCell(Text(c.responsable)),
-                        DataCell(
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: 'Mandar a Finanzas',
-                                icon: const Icon(
-                                  Icons.attach_money,
-                                  color: AppColors.success,
-                                  size: 22,
-                                ),
-                                onPressed: () => _mandarAFinanzas(context, c),
-                              ),
-                              IconButton(
-                                tooltip: 'Eliminar Registro',
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  color: AppColors.danger,
-                                  size: 20,
-                                ),
-                                onPressed: () =>
-                                    _confirmarEliminado(context, state, c.id),
-                              ),
-                            ],
-                          ),
-                        ),
+                        DataCell(_actionButtons(context, state, c)),
                       ],
                     ),
                 ],
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _linkedBadge(String produccionId) {
+    return Tooltip(
+      message: 'Vinculado a producción $produccionId',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: AppColors.success.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.link, size: 11, color: AppColors.success),
+            const SizedBox(width: 3),
+            Text(
+              produccionId,
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: AppColors.success,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _actionButtons(BuildContext context, AppState state, Clasificacion c) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final neutralColor = Theme.of(context).colorScheme.onSurface;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        _actionIconBox(
+          tooltip: 'Editar clasificación',
+          icon: Icons.edit_outlined,
+          color: AppColors.info,
+          backgroundColor: AppColors.info.withValues(
+            alpha: isDark ? 0.22 : 0.12,
+          ),
+          onPressed: () => _showAddWizardDialog(context, existing: c),
+        ),
+        _actionIconBox(
+          tooltip: 'Mandar a Finanzas',
+          icon: Icons.attach_money,
+          color: AppColors.success,
+          backgroundColor: AppColors.success.withValues(
+            alpha: isDark ? 0.22 : 0.14,
+          ),
+          onPressed: () => _mandarAFinanzas(context, c),
+        ),
+        _actionIconBox(
+          tooltip: 'Ver detalle',
+          icon: Icons.visibility_outlined,
+          color: neutralColor,
+          backgroundColor: neutralColor.withValues(alpha: isDark ? 0.14 : 0.08),
+          onPressed: () => _showDetalleDialog(context, state, c),
+        ),
+        _actionIconBox(
+          tooltip: 'Eliminar Registro',
+          icon: Icons.delete_outline,
+          color: AppColors.danger,
+          backgroundColor: AppColors.danger.withValues(
+            alpha: isDark ? 0.22 : 0.10,
+          ),
+          onPressed: () => _confirmarEliminado(context, state, c.id),
+        ),
+      ],
+    );
+  }
+
+  Widget _actionIconBox({
+    required String tooltip,
+    required IconData icon,
+    required Color color,
+    required Color backgroundColor,
+    required VoidCallback onPressed,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(8),
+          child: SizedBox(
+            width: 34,
+            height: 34,
+            child: Icon(icon, size: 18, color: color),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showSelectProduccionDialog(
+    BuildContext context,
+    List<ProduccionDiaria> pendientes,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        constraints: const BoxConstraints(maxWidth: 560),
+        title: Row(
+          children: [
+            const Icon(Icons.link, color: AppColors.primary),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                'Seleccionar Producción para Clasificar',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Solo se pueden clasificar huevos provenientes de un registro de Producción pendiente.',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                ),
+                const SizedBox(height: 14),
+                for (final p in pendientes)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 18,
+                                backgroundColor: AppColors.primary.withValues(
+                                  alpha: 0.14,
+                                ),
+                                child: const Icon(
+                                  Icons.egg_outlined,
+                                  size: 18,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${p.galpon} · ${Formatters.number(p.buenos)} huevos buenos',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${p.id} · ${p.fecha}${p.hora.isEmpty ? '' : ' · ${p.hora}'} · ${p.trabajador}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: ElevatedButton(
+                              onPressed: () {
+                                Navigator.of(dialogCtx).pop();
+                                _showAddWizardDialog(
+                                  context,
+                                  initialBuenos: p.buenos,
+                                  initialGalpon: p.galpon,
+                                  initialFecha: p.fecha,
+                                  produccionId: p.id,
+                                );
+                              },
+                              child: const Text('Clasificar'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Cancelar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDetalleDialog(
+    BuildContext context,
+    AppState state,
+    Clasificacion c,
+  ) {
+    final linkedProduccion = c.produccionId == null
+        ? null
+        : state.producciones.where((p) => p.id == c.produccionId).firstOrNull;
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        constraints: const BoxConstraints(maxWidth: 620),
+        title: Row(
+          children: [
+            const Icon(Icons.visibility_outlined, color: AppColors.info),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Detalle de Clasificación ${c.id}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                ),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  StatusChip(label: c.galpon, color: AppColors.info),
+                  if (c.produccionId != null) _linkedBadge(c.produccionId!),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Fecha: ${c.fecha}${c.hora.isEmpty ? '' : ' · ${c.hora}'}',
+                style: const TextStyle(fontSize: 13),
+              ),
+              Text(
+                'Responsable: ${c.responsable}',
+                style: const TextStyle(fontSize: 13),
+              ),
+              if (linkedProduccion != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Producción vinculada: ${linkedProduccion.id} (${Formatters.number(linkedProduccion.buenos)} buenos)',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.success,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              const Divider(height: 24),
+              for (final tipo in Clasificacion.tipoKeys) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          'Tipo $tipo',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text('${c.tipos[tipo] ?? 0} uds'),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          '${(c.tipos[tipo] ?? 0) ~/ 30} panales',
+                          style: const TextStyle(color: AppColors.textMuted),
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          Formatters.currency(
+                            ((c.tipos[tipo] ?? 0) ~/ 30) *
+                                (Clasificacion.precios[tipo] ?? 0),
+                          ),
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const Divider(height: 24),
+              Wrap(
+                spacing: 20,
+                runSpacing: 8,
+                children: [
+                  Text(
+                    'Total: ${Formatters.number(c.produccionHoy)} uds',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    'Panales: ${c.totalPanales}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    'Sobrantes: ${c.sobrantesSiguiente} uds',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: Colors.amber.shade800,
+                    ),
+                  ),
+                  Text(
+                    'Total Dinero: ${Formatters.currency(c.totalDinero)}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.success,
+                    ),
+                  ),
+                ],
+              ),
+              if (c.observaciones.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Observaciones: ${c.observaciones}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Cerrar'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              _showAddWizardDialog(context, existing: c);
+            },
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Editar'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.success,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              _mandarAFinanzas(context, c);
+            },
+            icon: const Icon(Icons.attach_money, size: 18),
+            label: const Text('Mandar a Finanzas'),
+          ),
         ],
       ),
     );
@@ -371,31 +775,48 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
     int? initialBuenos,
     String? initialGalpon,
     String? initialFecha,
+    String? produccionId,
+    Clasificacion? existing,
   }) {
     final state = AppState.instance;
     int currentStep = 1;
+    final linkedProduccionId = existing?.produccionId ?? produccionId;
+    final linkedProduccion = linkedProduccionId == null
+        ? null
+        : state.producciones
+              .where((p) => p.id == linkedProduccionId)
+              .firstOrNull;
+    final effectiveInitialBuenos =
+        initialBuenos ?? linkedProduccion?.buenos ?? existing?.produccionHoy;
 
     final consecutivoCtrl = TextEditingController(
-      text: state.nextClasificacionId(),
+      text: existing?.id ?? state.nextClasificacionId(),
     );
     final fechaCtrl = TextEditingController(
-      text: initialFecha ?? Formatters.today(),
+      text: existing?.fecha ?? initialFecha ?? Formatters.today(),
     );
-    final horaCtrl = TextEditingController(text: Formatters.nowTime());
+    final horaCtrl = TextEditingController(
+      text: existing?.hora ?? Formatters.nowTime(),
+    );
     final availableGalpones = state.galpones;
 
     String? galponSeleccionado =
-        (initialGalpon != null && availableGalpones.contains(initialGalpon))
+        (existing?.galpon != null &&
+            availableGalpones.contains(existing!.galpon))
+        ? existing.galpon
+        : (initialGalpon != null && availableGalpones.contains(initialGalpon))
         ? initialGalpon
         : availableGalpones.first;
     final responsableController = TextEditingController(
-      text: state.session?.name ?? '',
+      text: existing?.responsable ?? state.session?.name ?? '',
     );
-    final observacionesController = TextEditingController();
+    final observacionesController = TextEditingController(
+      text: existing?.observaciones ?? '',
+    );
 
     final counts = {
       for (final k in Clasificacion.tipoKeys)
-        k: TextEditingController(text: '0'),
+        k: TextEditingController(text: '${existing?.tipos[k] ?? 0}'),
     };
 
     final anteriores = {for (final k in Clasificacion.tipoKeys) k: 0};
@@ -466,6 +887,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                   duration: const Duration(milliseconds: 250),
                   child: currentStep == 1
                       ? _buildFormularioPaso1(
+                          dialogCtx,
                           MediaQuery.sizeOf(dialogCtx).width < 600,
                           counts,
                           anteriores,
@@ -473,7 +895,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                           totalPanales,
                           totalDinero,
                           setStepState,
-                          initialBuenos: initialBuenos,
+                          initialBuenos: effectiveInitialBuenos,
                         )
                       : _buildFormularioPaso2(
                           dialogCtx,
@@ -486,6 +908,8 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                           observacionesController,
                           totalUnidades,
                           totalSobrantes,
+                          readOnlyConsecutivo: existing != null,
+                          linkedProduccionId: linkedProduccionId,
                           galponesList: availableGalpones,
                         ),
                 ),
@@ -495,7 +919,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                 if (currentStep == 1) ...[
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black,
+                      backgroundColor: AppColors.primary,
                       minimumSize: const Size.fromHeight(48),
                     ),
                     onPressed: () {
@@ -508,6 +932,15 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                         showAppSnackBar(
                           context,
                           'Ingresa cantidades antes de continuar',
+                          error: true,
+                        );
+                        return;
+                      }
+                      if (effectiveInitialBuenos != null &&
+                          unidadesIngresadas > effectiveInitialBuenos) {
+                        showAppSnackBar(
+                          context,
+                          'No puedes clasificar más huevos que los $effectiveInitialBuenos registrados en Producción.',
                           error: true,
                         );
                         return;
@@ -534,7 +967,9 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                         for (final controller in counts.values) {
                           controller.text = '0';
                         }
-                        galponSeleccionado = availableGalpones.first;
+                        if (linkedProduccionId == null) {
+                          galponSeleccionado = availableGalpones.first;
+                        }
                         responsableController.text = state.session?.name ?? '';
                         observacionesController.clear();
                         currentStep = 1;
@@ -564,6 +999,20 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
 
                       final tipos = <String, int>{};
                       var sobrantesPendientes = 0;
+                      final totalClasificado = counts.values.fold<int>(
+                        0,
+                        (total, controller) =>
+                            total + (int.tryParse(controller.text.trim()) ?? 0),
+                      );
+                      if (effectiveInitialBuenos != null &&
+                          totalClasificado > effectiveInitialBuenos) {
+                        showAppSnackBar(
+                          context,
+                          'No puedes clasificar más huevos que los $effectiveInitialBuenos registrados en Producción.',
+                          error: true,
+                        );
+                        return;
+                      }
                       counts.forEach((k, v) {
                         final cantidad = int.tryParse(v.text.trim()) ?? 0;
                         tipos[k] = cantidad;
@@ -571,26 +1020,41 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                             (cantidad + (anteriores[k] ?? 0)) % 30;
                       });
 
-                      state.addClasificacion(
-                        Clasificacion(
-                          id: consecutivoCtrl.text.trim().isEmpty
-                              ? state.nextClasificacionId()
-                              : consecutivoCtrl.text.trim(),
-                          fecha: fechaCtrl.text.trim(),
-                          hora: horaCtrl.text.trim(),
-                          galpon: galponSeleccionado!,
-                          tipos: tipos,
-                          sobrantesSiguiente: sobrantesPendientes,
-                          responsable: responsableController.text.trim(),
-                          observaciones: observacionesController.text.trim(),
-                        ),
+                      final updated = Clasificacion(
+                        id: consecutivoCtrl.text.trim().isEmpty
+                            ? state.nextClasificacionId()
+                            : consecutivoCtrl.text.trim(),
+                        fecha: fechaCtrl.text.trim(),
+                        hora: horaCtrl.text.trim(),
+                        galpon: galponSeleccionado!,
+                        tipos: tipos,
+                        sobrantesSiguiente: sobrantesPendientes,
+                        responsable: responsableController.text.trim(),
+                        observaciones: observacionesController.text.trim(),
+                        produccionId: existing?.produccionId ?? produccionId,
                       );
+                      if (existing == null) {
+                        if (!state.addClasificacion(updated)) {
+                          showAppSnackBar(
+                            context,
+                            'Esta producción ya fue clasificada.',
+                            error: true,
+                          );
+                          return;
+                        }
+                      } else {
+                        state.updateClasificacion(updated);
+                      }
 
                       Navigator.of(dialogCtx).pop();
                       showAppToast(
                         context,
-                        title: '¡Registro guardado!',
-                        message: '¡REGISTRO EXITOSO!',
+                        title: existing == null
+                            ? '¡Registro guardado!'
+                            : '¡Clasificación actualizada!',
+                        message: existing == null
+                            ? '¡REGISTRO EXITOSO!'
+                            : 'Los cambios se guardaron correctamente.',
                       );
                     },
                     child: const Text(
@@ -623,6 +1087,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
 
   // WIDGET PASO 1: CONTEO DE HUEVOS
   Widget _buildFormularioPaso1(
+    BuildContext context,
     bool compact,
     Map<String, TextEditingController> counts,
     Map<String, int> anteriores,
@@ -632,6 +1097,8 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
     StateSetter setStepState, {
     int? initialBuenos,
   }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return Column(
       key: const ValueKey(1),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -649,9 +1116,9 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.egg_alt_outlined,
-                  color: AppColors.emerald900,
+                  color: isDark ? AppColors.primarySoft : AppColors.emerald900,
                   size: 28,
                 ),
                 const SizedBox(width: 14),
@@ -690,6 +1157,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
             children: [
               for (final tipo in Clasificacion.tipoKeys)
                 _buildCompactClassificationRow(
+                  context,
                   tipo,
                   counts[tipo]!,
                   anteriores[tipo] ?? 0,
@@ -713,11 +1181,13 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                 },
                 defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                 children: [
-                  const TableRow(
+                  TableRow(
                     decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: Colors.black12)),
+                      border: Border(
+                        bottom: BorderSide(color: theme.dividerColor),
+                      ),
                     ),
-                    children: [
+                    children: const [
                       Padding(
                         padding: EdgeInsets.symmetric(vertical: 8),
                         child: Text(
@@ -812,6 +1282,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                         Padding(
                           padding: const EdgeInsets.all(4),
                           child: _buildPanalesBadge(
+                            context,
                             int.tryParse(counts[k]!.text.trim()) ?? 0,
                           ),
                         ),
@@ -852,9 +1323,9 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.grey.shade50,
+            color: theme.colorScheme.surfaceContainerHighest,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.grey.shade200),
+            border: Border.all(color: theme.dividerColor),
           ),
           child: Wrap(
             alignment: WrapAlignment.spaceAround,
@@ -928,12 +1399,21 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
     int totalUnidades,
     int totalSobrantes, {
     List<String>? galponesList,
+    bool readOnlyConsecutivo = false,
+    String? linkedProduccionId,
   }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final effectiveGalpones = galponesList ?? AppState.instance.galpones;
     return Column(
       key: const ValueKey(2),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (linkedProduccionId != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _linkedBadge(linkedProduccionId),
+          ),
         _responsivePair(
           context,
           Column(
@@ -942,6 +1422,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
               const FieldLabel('CONSECUTIVO'),
               TextField(
                 controller: consecutivo,
+                readOnly: readOnlyConsecutivo,
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   color: AppColors.success,
@@ -982,7 +1463,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                 items: effectiveGalpones.map((g) {
                   return DropdownMenuItem(value: g, child: Text(g));
                 }).toList(),
-                onChanged: onGalponChanged,
+                onChanged: linkedProduccionId != null ? null : onGalponChanged,
               ),
             ],
           ),
@@ -1001,9 +1482,9 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: theme.colorScheme.surface,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.grey.shade200),
+            border: Border.all(color: theme.dividerColor),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1028,9 +1509,15 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.amber.shade50,
+                  color: AppColors.warning.withValues(
+                    alpha: isDark ? 0.14 : 0.1,
+                  ),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.amber.shade200),
+                  border: Border.all(
+                    color: AppColors.warning.withValues(
+                      alpha: isDark ? 0.45 : 0.3,
+                    ),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1040,7 +1527,9 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
-                        color: Colors.amber.shade900,
+                        color: isDark
+                            ? const Color(0xFFFCD34D)
+                            : Colors.amber.shade900,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1048,7 +1537,9 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                       'Quedan $totalSobrantes unidades sueltas que no completaron panal de 30 y se acumularán automáticamente para el siguiente registro.',
                       style: TextStyle(
                         fontSize: 11,
-                        color: Colors.amber.shade900,
+                        color: isDark
+                            ? const Color(0xFFFCD34D)
+                            : Colors.amber.shade900,
                       ),
                     ),
                   ],
@@ -1077,7 +1568,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
       arguments: {
         'soloIngresos': true,
         'clasificacionId': reg.id,
-        'concepto': 'Venta de clasificación (${reg.produccionHoy} huevos)',
+        'concepto': 'Venta de huevos',
         'monto': reg.totalDinero,
         'galpon': reg.galpon,
       },
@@ -1124,11 +1615,13 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
 
   // BADGE DE CONVERSIÓN DE PANALES
   Widget _buildCompactClassificationRow(
+    BuildContext context,
     String tipo,
     TextEditingController controller,
     int anterior,
     StateSetter setStepState,
   ) {
+    final theme = Theme.of(context);
     final unidades = int.tryParse(controller.text.trim()) ?? 0;
     final acumulado = unidades + anterior;
     final precio = Clasificacion.precios[tipo] ?? 0;
@@ -1138,9 +1631,9 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: theme.dividerColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1153,7 +1646,7 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
-              _buildPanalesBadge(unidades),
+              _buildPanalesBadge(context, unidades),
             ],
           ),
           const SizedBox(height: 8),
@@ -1185,7 +1678,8 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
   }
 
   // BADGE DE CONVERSIÓN DE PANALES
-  Widget _buildPanalesBadge(int unidades) {
+  Widget _buildPanalesBadge(BuildContext context, int unidades) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final panales = unidades ~/ 30;
     final residuo = unidades % 30;
     return Column(
@@ -1193,22 +1687,31 @@ class _ClasificacionPageState extends State<ClasificacionPage> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           decoration: BoxDecoration(
-            color: Colors.green.shade50,
+            color: isDark
+                ? AppColors.primary.withValues(alpha: 0.16)
+                : Colors.green.shade50,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.green.shade200),
+            border: Border.all(
+              color: isDark
+                  ? AppColors.primary.withValues(alpha: 0.4)
+                  : Colors.green.shade200,
+            ),
           ),
           child: Text(
             '$panales ${panales == 1 ? 'panal' : 'panales'}',
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w800,
-              color: Colors.green.shade800,
+              color: isDark ? AppColors.primarySoft : Colors.green.shade800,
             ),
           ),
         ),
         Text(
           '+$residuo uds para mañana',
-          style: TextStyle(fontSize: 9, color: Colors.green.shade700),
+          style: TextStyle(
+            fontSize: 9,
+            color: isDark ? AppColors.primarySoft : Colors.green.shade700,
+          ),
         ),
       ],
     );

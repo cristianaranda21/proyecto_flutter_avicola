@@ -25,7 +25,14 @@ void main() {
       navigator.pushReplacementNamed(AppRoutes.clasificacion);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Agregar Nueva Clasificación'));
+      await tester.tap(find.text('Clasificar Producción (1)'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Seleccionar Producción para Clasificar'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Clasificar'));
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).at(1), '30');
@@ -40,6 +47,11 @@ void main() {
 
       expect(find.text('¡REGISTRO EXITOSO!'), findsOneWidget);
       expect(AppState.instance.clasificaciones, hasLength(1));
+      expect(
+        AppState.instance.clasificaciones.first.produccionId,
+        AppState.instance.producciones.first.id,
+      );
+      expect(find.text('Ir a Producción'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

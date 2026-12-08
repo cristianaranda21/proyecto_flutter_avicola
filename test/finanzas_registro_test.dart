@@ -46,6 +46,24 @@ void main() {
     final rowRect = tester.getRect(find.text(concept));
     expect(rowRect.top, lessThan(1000));
     expect(rowRect.bottom, greaterThan(0));
+
+    final editButton = find.byTooltip('Editar operación');
+    await tester.ensureVisible(editButton);
+    await tester.tap(editButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Editar Operación'), findsOneWidget);
+    final editFields = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(editFields.at(0), 'Venta de huevos');
+    await tester.enterText(editFields.at(3), '180000');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+
+    expect(state.transacciones.first.concepto, 'Venta de huevos');
+    expect(state.transacciones.first.monto, 180000);
+    expect(find.text('Venta de huevos'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

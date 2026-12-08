@@ -93,9 +93,30 @@ class _LoginPageState extends State<LoginPage> {
     });
   }
 
-  void _login() {
-    final username = _emailController.text.trim().toLowerCase();
-    final role = switch (username) {
+  Future<void> _login() async {
+    final username = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+
+    if (AppState.instance.isRemoteConfigured) {
+      final ok = await AppState.instance.loginWithRemote(username, password);
+      if (!mounted) return;
+      if (!ok) {
+        showAppToast(
+          context,
+          title: '¡Acceso denegado!',
+          message:
+              AppState.instance.lastSyncError ??
+              'No se pudo iniciar sesión en el servidor Render.',
+          isError: true,
+        );
+        return;
+      }
+      Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
+      return;
+    }
+
+    final normalized = username.toLowerCase();
+    final role = switch (normalized) {
       'admin' || 'admin.lider@granja.com' => AppRole.admin,
       'aprendiz' || 'aprendiz.sena@granja.com' => AppRole.aprendiz,
       'investigador' || 'investigador.sena@granja.com' => AppRole.investigador,
@@ -112,7 +133,7 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    if (_passwordController.text.trim() != '12345') {
+    if (password != '12345') {
       showAppToast(
         context,
         title: '¡Acceso denegado!',

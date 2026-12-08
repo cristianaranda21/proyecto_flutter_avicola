@@ -114,6 +114,8 @@ class ConfiguracionPage extends StatelessWidget {
               const SizedBox(height: 16),
               _buildPreferencesSection(context, state, isDark),
               const SizedBox(height: 16),
+              _RenderServerSection(state: state, isDark: isDark),
+              const SizedBox(height: 16),
               Center(
                 child: Text(
                   'Versión 2.4.0 (Build 2026.2) — Todos los Derechos Reservados',
@@ -787,5 +789,181 @@ class ConfiguracionPage extends StatelessWidget {
         );
       }
     }
+  }
+}
+
+class _RenderServerSection extends StatefulWidget {
+  const _RenderServerSection({required this.state, required this.isDark});
+
+  final AppState state;
+  final bool isDark;
+
+  @override
+  State<_RenderServerSection> createState() => _RenderServerSectionState();
+}
+
+class _RenderServerSectionState extends State<_RenderServerSection> {
+  late final TextEditingController _urlController;
+  late bool _useRemote;
+
+  @override
+  void initState() {
+    super.initState();
+    _urlController = TextEditingController(text: widget.state.renderApiUrl);
+    _useRemote = widget.state.useRemoteApi;
+  }
+
+  @override
+  void didUpdateWidget(covariant _RenderServerSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_urlController.text != widget.state.renderApiUrl &&
+        widget.state.renderApiUrl.isNotEmpty) {
+      _urlController.text = widget.state.renderApiUrl;
+    }
+    _useRemote = widget.state.useRemoteApi;
+  }
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final state = widget.state;
+
+    return SectionCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.cloud_sync_outlined,
+                  size: 20,
+                  color: Color(0xFF16A34A),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Conexión al Servidor (Render)'.tr,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      state.serverStatusLabel,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: widget.isDark
+                            ? const Color(0xFF94A3B8)
+                            : const Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch.adaptive(
+                value: _useRemote,
+                activeTrackColor: const Color(0xFF16A34A),
+                onChanged: (val) async {
+                  setState(() => _useRemote = val);
+                  await state.configureRemoteApi(
+                    baseUrl: _urlController.text.trim(),
+                    enabled: val,
+                  );
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _urlController,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(
+              labelText: 'URL base del backend en Render',
+              hintText: 'https://tu-backend-avicola.onrender.com/api',
+              prefixIcon: Icon(Icons.link_outlined, size: 18),
+            ),
+          ),
+          if (state.lastSyncError != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              state.lastSyncError!,
+              style: const TextStyle(color: AppColors.danger, fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: state.isSyncing
+                    ? null
+                    : () async {
+                        await state.configureRemoteApi(
+                          baseUrl: _urlController.text.trim(),
+                          enabled: _useRemote,
+                        );
+                        final ok = await state.testRemoteConnection();
+                        if (!context.mounted) return;
+                        showAppToast(
+                          context,
+                          title: ok
+                              ? 'Conexión exitosa'
+                              : 'No se pudo conectar',
+                          message: ok
+                              ? 'El servidor en Render respondió correctamente.'
+                              : (state.lastSyncError ??
+                                    'Verifica la URL del backend.'),
+                          isError: !ok,
+                        );
+                      },
+                icon: const Icon(Icons.wifi_tethering, size: 16),
+                label: Text('Probar conexión'.tr),
+              ),
+              ElevatedButton.icon(
+                onPressed: (!state.isRemoteConfigured || state.isSyncing)
+                    ? null
+                    : () async {
+                        final ok = await state.syncFromRemote();
+                        if (!context.mounted) return;
+                        showAppToast(
+                          context,
+                          title: ok
+                              ? 'Datos sincronizados'
+                              : 'Error de sincronización',
+                          message: ok
+                              ? 'Módulos actualizados desde Render.'
+                              : (state.lastSyncError ??
+                                    'No se pudieron descargar los datos.'),
+                          isError: !ok,
+                        );
+                      },
+                icon: const Icon(Icons.sync, size: 16),
+                label: Text('Sincronizar'.tr),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }

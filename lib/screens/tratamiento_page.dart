@@ -34,26 +34,29 @@ class TratamientoPage extends StatelessWidget {
 
     return AppShell(
       currentRoute: AppRoutes.tratamiento,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PageHeader(
-            title: 'Gestión de Tratamientos',
-            subtitle: 'Registro y seguimiento de tratamientos aplicados.',
-            action: LayoutBuilder(
-              builder: (context, constraints) => SizedBox(
-                width: constraints.maxWidth < 460 ? double.infinity : null,
-                child: ElevatedButton.icon(
-                  onPressed: () => _showAddDialog(context),
-                  icon: const Icon(Icons.add_box_outlined, size: 18),
-                  label: const Text('Agregar Nuevo Tratamiento'),
+      child: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PageHeader(
+              title: 'Gestión de Tratamientos',
+              subtitle: 'Registro y seguimiento de tratamientos aplicados.',
+              action: LayoutBuilder(
+                builder: (context, constraints) => SizedBox(
+                  width: constraints.maxWidth < 460 ? double.infinity : null,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _showAddDialog(context),
+                    icon: const Icon(Icons.add_box_outlined, size: 18),
+                    label: const Text('Agregar Nuevo Tratamiento'),
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 24),
-          _historial(context, state),
-        ],
+            const SizedBox(height: 24),
+            _historial(context, state),
+          ],
+        ),
       ),
     );
   }

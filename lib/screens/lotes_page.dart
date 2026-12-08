@@ -89,7 +89,9 @@ class _LotesPageState extends State<LotesPage> {
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
+              _LotesSummaryStrip(lotes: _state.lotes),
+              const SizedBox(height: 20),
               SectionCard(
                 padding: EdgeInsets.zero,
                 child: Column(
@@ -279,106 +281,11 @@ class _LotesPageState extends State<LotesPage> {
   }
 
   Widget _loteCard(Lote lote) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    lote.galpon,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-                Text(
-                  '${Formatters.number(lote.numAves)} aves',
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text('${lote.linea} • ${lote.semanasVida} sem.'),
-            Text(
-              '${lote.fechaIngreso} · ${lote.responsable}',
-              style: const TextStyle(color: AppColors.textMuted, fontSize: 12),
-            ),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                _statusChip(
-                  lote.certificadoNombre == null
-                      ? 'Certificado'
-                      : 'Certificado adjunto',
-                  lote.certificados,
-                  AppColors.success,
-                ),
-                _statusChip('Informe', lote.informe, AppColors.info),
-              ],
-            ),
-            if (lote.certificadoNombre != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                lote.certificadoNombre!,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 12,
-                ),
-              ),
-            ],
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 4,
-              children: [
-                IconButton(
-                  tooltip: 'Ver detalles'.tr,
-                  icon: const Icon(
-                    Icons.visibility_outlined,
-                    color: AppColors.info,
-                  ),
-                  onPressed: () => _showViewLoteDialog(lote),
-                ),
-                IconButton(
-                  tooltip: 'Editar'.tr,
-                  icon: const Icon(
-                    Icons.edit_outlined,
-                    color: AppColors.success,
-                  ),
-                  onPressed: () => _showEditLoteDialog(lote),
-                ),
-                IconButton(
-                  tooltip: 'Eliminar'.tr,
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    color: AppColors.danger,
-                  ),
-                  onPressed: () => _deleteLote(lote),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _statusChip(String label, bool enabled, Color color) {
-    return StatusChip(
-      label: '$label: ${enabled ? 'Sí' : 'No'}',
-      color: enabled ? color : AppColors.textMuted,
+    return _LoteMobileCard(
+      lote: lote,
+      onView: () => _showViewLoteDialog(lote),
+      onEdit: () => _showEditLoteDialog(lote),
+      onDelete: () => _deleteLote(lote),
     );
   }
 
@@ -943,46 +850,13 @@ class _LotesPageState extends State<LotesPage> {
   void _showViewLoteDialog(Lote l) {
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            const Icon(Icons.home_work_outlined, color: AppColors.primary),
-            const SizedBox(width: 8),
-            Text('Detalles: ${l.galpon}'),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _detailRow('Galpón', l.galpon),
-              _detailRow('Fecha de ingreso', l.fechaIngreso),
-              _detailRow('Hora de ingreso', l.horaIngreso),
-              _detailRow('Peso promedio', l.pesoPromedio),
-              _detailRow('Semana de vida', '${l.semanasVida} sem'),
-              _detailRow('Número de aves', Formatters.number(l.numAves)),
-              _detailRow('Línea', l.linea),
-              _detailRow('Responsable', l.responsable),
-              _detailRow(
-                'Certificados',
-                l.certificadoNombre ??
-                    (l.certificados ? 'Disponible' : 'No disponible'),
-              ),
-              if (l.certificadoNombre != null)
-                _detailRow(
-                  'Archivo adjunto',
-                  '${l.certificadoNombre} (${_formatFileSize(l.certificadoContenido?.length ?? 0)})',
-                ),
-              _detailRow('Informe', l.informe ? 'Sí' : 'No'),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cerrar'.tr),
-          ),
-        ],
+      builder: (ctx) => _LoteDetailDialog(
+        lote: l,
+        fileSizeLabel: _formatFileSize(l.certificadoContenido?.length ?? 0),
+        onEdit: () {
+          Navigator.pop(ctx);
+          _showEditLoteDialog(l);
+        },
       ),
     );
   }
@@ -1049,54 +923,855 @@ class _LotesPageState extends State<LotesPage> {
     if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(1)} KB';
     return '${(size / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
+}
 
-  Widget _detailRow(String label, String value) {
+/// Responsive KPI strip summarizing registered poultry houses and birds.
+class _LotesSummaryStrip extends StatelessWidget {
+  const _LotesSummaryStrip({required this.lotes});
+
+  final List<Lote> lotes;
+
+  @override
+  Widget build(BuildContext context) {
+    final totalAves = lotes.fold<int>(0, (sum, l) => sum + l.numAves);
+    final conCertificado = lotes.where((l) => l.certificados).length;
+
+    final cards = [
+      StatCard(
+        label: 'Lotes registrados',
+        value: '${lotes.length}',
+        icon: Icons.home_work_outlined,
+      ),
+      StatCard(
+        label: 'Total de aves',
+        value: Formatters.number(totalAves),
+        icon: Icons.egg_alt_outlined,
+      ),
+      StatCard(
+        label: 'Con certificado',
+        value: '$conCertificado / ${lotes.length}',
+        icon: Icons.verified_outlined,
+      ),
+    ];
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 360;
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: compact
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      value,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                )
-              : Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        label,
+        final width = constraints.maxWidth;
+        if (width >= 680) {
+          const gap = 12.0;
+          final tileWidth = (width - gap * 2) / 3;
+          return Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final card in cards) SizedBox(width: tileWidth, child: card),
+            ],
+          );
+        }
+
+        if (width >= 260) {
+          const gap = 10.0;
+          final halfWidth = (width - gap) / 2;
+          return Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              SizedBox(width: halfWidth, child: cards[0]),
+              SizedBox(width: halfWidth, child: cards[1]),
+              SizedBox(width: width, child: cards[2]),
+            ],
+          );
+        }
+
+        return Column(
+          children: [
+            for (var i = 0; i < cards.length; i++) ...[
+              cards[i],
+              if (i < cards.length - 1) const SizedBox(height: 10),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Compact mobile card presenting a batch using structured info widgets.
+class _LoteMobileCard extends StatelessWidget {
+  const _LoteMobileCard({
+    required this.lote,
+    required this.onView,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final Lote lote;
+  final VoidCallback onView;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: const Icon(
+                    Icons.home_work_outlined,
+                    color: AppColors.primary,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        lote.galpon,
                         style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textMuted,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
                         ),
                       ),
+                      const SizedBox(height: 2),
+                      Text(
+                        lote.linea,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: theme.textTheme.bodySmall?.color,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: Text(
+                    '${Formatters.number(lote.numAves)} aves',
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
                     ),
-                    const SizedBox(width: 12),
-                    Flexible(
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 8.0;
+                final columns = constraints.maxWidth < 260 ? 1 : 2;
+                final itemWidth =
+                    (constraints.maxWidth - gap * (columns - 1)) / columns;
+                final metrics = [
+                  _CardInfoPill(
+                    icon: Icons.monitor_weight_outlined,
+                    label: 'Peso prom.',
+                    value: lote.pesoPromedio,
+                  ),
+                  _CardInfoPill(
+                    icon: Icons.timelapse_outlined,
+                    label: 'Edad',
+                    value: '${lote.semanasVida} sem.',
+                  ),
+                  _CardInfoPill(
+                    icon: Icons.calendar_today_outlined,
+                    label: 'Ingreso',
+                    value: '${lote.fechaIngreso} · ${lote.horaIngreso}',
+                  ),
+                  _CardInfoPill(
+                    icon: Icons.person_outline,
+                    label: 'Responsable',
+                    value: lote.responsable,
+                  ),
+                ];
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final item in metrics)
+                      SizedBox(width: itemWidth, child: item),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                StatusChip(
+                  label:
+                      '${lote.certificadoNombre == null ? 'Certificado' : 'Certificado adjunto'}: ${lote.certificados ? 'Sí' : 'No'}',
+                  color: lote.certificados
+                      ? AppColors.success
+                      : AppColors.textMuted,
+                ),
+                StatusChip(
+                  label: 'Informe: ${lote.informe ? 'Sí' : 'No'}',
+                  color: lote.informe ? AppColors.info : AppColors.textMuted,
+                ),
+              ],
+            ),
+            if (lote.certificadoNombre != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: theme.scaffoldBackgroundColor,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(color: theme.dividerColor),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.attach_file,
+                      size: 15,
+                      color: AppColors.textMuted,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
                       child: Text(
-                        value,
-                        textAlign: TextAlign.end,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        lote.certificadoNombre!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: theme.textTheme.bodySmall?.color,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ],
                 ),
-        );
-      },
+              ),
+            ],
+            const Divider(height: 20),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              children: [
+                Tooltip(
+                  message: 'Ver detalles'.tr,
+                  child: OutlinedButton.icon(
+                    onPressed: onView,
+                    icon: const Icon(
+                      Icons.visibility_outlined,
+                      size: 17,
+                      color: AppColors.info,
+                    ),
+                    label: Text('Ver'.tr),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.info,
+                      side: BorderSide(
+                        color: AppColors.info.withValues(alpha: 0.35),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ),
+                Tooltip(
+                  message: 'Editar'.tr,
+                  child: OutlinedButton.icon(
+                    onPressed: onEdit,
+                    icon: const Icon(
+                      Icons.edit_outlined,
+                      size: 17,
+                      color: AppColors.success,
+                    ),
+                    label: Text('Editar'.tr),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.success,
+                      side: BorderSide(
+                        color: AppColors.success.withValues(alpha: 0.35),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ),
+                Tooltip(
+                  message: 'Eliminar'.tr,
+                  child: OutlinedButton.icon(
+                    onPressed: onDelete,
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      size: 17,
+                      color: AppColors.danger,
+                    ),
+                    label: Text('Eliminar'.tr),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.danger,
+                      side: BorderSide(
+                        color: AppColors.danger.withValues(alpha: 0.35),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CardInfoPill extends StatelessWidget {
+  const _CardInfoPill({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: theme.scaffoldBackgroundColor,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 15, color: AppColors.textMuted),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: theme.textTheme.bodySmall?.color,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Responsive detail dialog using Dialog (avoids AlertDialog's IntrinsicWidth
+/// conflict with LayoutBuilder) and structured mobile-friendly widgets.
+class _LoteDetailDialog extends StatelessWidget {
+  const _LoteDetailDialog({
+    required this.lote,
+    required this.fileSizeLabel,
+    required this.onEdit,
+  });
+
+  final Lote lote;
+  final String fileSizeLabel;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final isCompact = size.width < 600;
+
+    return Dialog(
+      insetPadding: EdgeInsets.all(isCompact ? 12 : 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 560,
+          maxHeight: size.height * 0.88,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                isCompact ? 16 : 24,
+                isCompact ? 14 : 20,
+                isCompact ? 10 : 16,
+                12,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    child: const Icon(
+                      Icons.home_work_outlined,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Detalles: ${lote.galpon}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${lote.linea} · ${lote.semanasVida} sem.',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Cerrar'.tr,
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: theme.dividerColor),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(isCompact ? 14 : 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        const gap = 10.0;
+                        final width = constraints.maxWidth;
+                        final metrics = [
+                          _LoteMetricTile(
+                            icon: Icons.egg_alt_outlined,
+                            label: 'Número de aves',
+                            value: Formatters.number(lote.numAves),
+                            color: AppColors.primary,
+                          ),
+                          _LoteMetricTile(
+                            icon: Icons.monitor_weight_outlined,
+                            label: 'Peso promedio',
+                            value: lote.pesoPromedio,
+                            color: AppColors.info,
+                          ),
+                          _LoteMetricTile(
+                            icon: Icons.timelapse_outlined,
+                            label: 'Semana de vida',
+                            value: '${lote.semanasVida} sem.',
+                            color: AppColors.warning,
+                          ),
+                        ];
+
+                        if (width >= 420) {
+                          final cardWidth = (width - gap * 2) / 3;
+                          return Wrap(
+                            spacing: gap,
+                            runSpacing: gap,
+                            children: [
+                              for (final tile in metrics)
+                                SizedBox(width: cardWidth, child: tile),
+                            ],
+                          );
+                        }
+
+                        if (width >= 240) {
+                          final halfWidth = (width - gap) / 2;
+                          return Wrap(
+                            spacing: gap,
+                            runSpacing: gap,
+                            children: [
+                              SizedBox(width: halfWidth, child: metrics[0]),
+                              SizedBox(width: halfWidth, child: metrics[1]),
+                              SizedBox(width: width, child: metrics[2]),
+                            ],
+                          );
+                        }
+
+                        return Column(
+                          children: [
+                            for (var i = 0; i < metrics.length; i++) ...[
+                              metrics[i],
+                              if (i < metrics.length - 1)
+                                const SizedBox(height: gap),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    _DetailSectionCard(
+                      title: 'Información de ingreso',
+                      children: [
+                        _DetailInfoTile(
+                          icon: Icons.home_work_outlined,
+                          label: 'Galpón',
+                          value: lote.galpon,
+                        ),
+                        _DetailInfoTile(
+                          icon: Icons.calendar_today_outlined,
+                          label: 'Fecha de ingreso',
+                          value: lote.fechaIngreso,
+                        ),
+                        _DetailInfoTile(
+                          icon: Icons.access_time,
+                          label: 'Hora de ingreso',
+                          value: lote.horaIngreso,
+                        ),
+                        _DetailInfoTile(
+                          icon: Icons.category_outlined,
+                          label: 'Línea',
+                          value: lote.linea,
+                        ),
+                        _DetailInfoTile(
+                          icon: Icons.person_outline,
+                          label: 'Responsable',
+                          value: lote.responsable,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _DetailSectionCard(
+                      title: 'Documentación y seguimiento',
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.verified_outlined,
+                              size: 18,
+                              color: AppColors.textMuted,
+                            ),
+                            const SizedBox(width: 10),
+                            const Expanded(
+                              child: Text(
+                                'Certificados',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ),
+                            StatusChip(
+                              label: lote.certificadoNombre != null
+                                  ? 'Adjunto'
+                                  : (lote.certificados
+                                        ? 'Disponible'
+                                        : 'No disponible'),
+                              color: lote.certificados
+                                  ? AppColors.success
+                                  : AppColors.textMuted,
+                            ),
+                          ],
+                        ),
+                        if (lote.certificadoNombre != null) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.cardColor,
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                              border: Border.all(color: theme.dividerColor),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.attach_file,
+                                  size: 17,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    lote.certificadoNombre!,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  fileSizeLabel,
+                                  style: TextStyle(
+                                    color: theme.textTheme.bodySmall?.color,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.description_outlined,
+                              size: 18,
+                              color: AppColors.textMuted,
+                            ),
+                            const SizedBox(width: 10),
+                            const Expanded(
+                              child: Text(
+                                'Informe',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ),
+                            StatusChip(
+                              label: lote.informe ? 'Sí' : 'No',
+                              color: lote.informe
+                                  ? AppColors.info
+                                  : AppColors.textMuted,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, color: theme.dividerColor),
+            Padding(
+              padding: EdgeInsets.all(isCompact ? 12 : 16),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: onEdit,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: Text('Editar'.tr),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text('Cerrar'.tr),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LoteMetricTile extends StatelessWidget {
+  const _LoteMetricTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: theme.textTheme.bodySmall?.color,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DetailSectionCard extends StatelessWidget {
+  const _DetailSectionCard({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.scaffoldBackgroundColor,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.3,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ...children,
+        ],
+      ),
+    );
+  }
+}
+
+class _DetailInfoTile extends StatelessWidget {
+  const _DetailInfoTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: AppColors.textMuted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 8,
+              runSpacing: 2,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: theme.textTheme.bodySmall?.color,
+                  ),
+                ),
+                Text(
+                  value,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

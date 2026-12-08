@@ -698,51 +698,9 @@ class _FinanzasPageState extends State<FinanzasPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 10,
-                  children: [
-                    const Text(
-                      'Historial Financiero',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                      ),
-                    ),
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(
-                          value: 'Todos',
-                          label: Text('Todos'),
-                          icon: Icon(Icons.list_alt, size: 16),
-                        ),
-                        ButtonSegment(
-                          value: 'Ingresos',
-                          label: Text('Ingresos'),
-                          icon: Icon(
-                            Icons.arrow_downward,
-                            color: AppColors.success,
-                            size: 16,
-                          ),
-                        ),
-                        ButtonSegment(
-                          value: 'Gastos',
-                          label: Text('Gastos'),
-                          icon: Icon(
-                            Icons.arrow_upward,
-                            color: AppColors.danger,
-                            size: 16,
-                          ),
-                        ),
-                      ],
-                      selected: {_filtroTipo},
-                      onSelectionChanged: (set) {
-                        setState(() => _filtroTipo = set.first);
-                      },
-                    ),
-                  ],
+                const Text(
+                  'Historial Financiero',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -845,7 +803,12 @@ class _FinanzasPageState extends State<FinanzasPage> {
                                     : AppColors.warning,
                               ),
                             ),
-                            DataCell(_deleteButton(t)),
+                            DataCell(
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [_editButton(t), _deleteButton(t)],
+                              ),
+                            ),
                           ],
                         ),
                     ],
@@ -886,7 +849,10 @@ class _FinanzasPageState extends State<FinanzasPage> {
                   ],
                 ),
               ),
-              _deleteButton(t),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [_editButton(t), _deleteButton(t)],
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -947,6 +913,14 @@ class _FinanzasPageState extends State<FinanzasPage> {
     );
   }
 
+  Widget _editButton(TransaccionFinanciera t) {
+    return IconButton(
+      tooltip: 'Editar operación',
+      icon: const Icon(Icons.edit_outlined, size: 20),
+      onPressed: () => _showAddDialog(context, transaccion: t),
+    );
+  }
+
   DateTime? _parse(String value) {
     final parts = value.split('/');
     if (parts.length != 3) return null;
@@ -960,36 +934,53 @@ class _FinanzasPageState extends State<FinanzasPage> {
   Future<void> _showAddDialog(
     BuildContext context, {
     Clasificacion? clasificacion,
+    TransaccionFinanciera? transaccion,
   }) async {
     final state = AppState.instance;
     final concepto = TextEditingController(
-      text: clasificacion == null
-          ? ''
-          : 'Venta de clasificación (${clasificacion.produccionHoy} huevos)',
+      text:
+          transaccion?.concepto ??
+          (clasificacion == null ? '' : 'Venta de huevos'),
     );
-    String? galpon = state.galpones.contains(clasificacion?.galpon)
-        ? clasificacion?.galpon
+    final galponInicial = transaccion?.galpon ?? clasificacion?.galpon;
+    String? galpon = galponInicial == 'Ninguno'
+        ? 'Ninguno'
+        : state.galpones.contains(galponInicial)
+        ? galponInicial
         : state.galpones.first;
-    String? ubicacionSeleccionada = 'galpon:$galpon';
+    String? ubicacionSeleccionada = galpon == 'Ninguno'
+        ? 'none'
+        : 'galpon:$galpon';
     final ubicacionesDisponibles = <String>[
       'none',
       for (final value in state.galpones) 'galpon:$value',
     ];
     final monto = TextEditingController(
-      text: clasificacion?.totalDinero.toString() ?? '',
+      text:
+          (transaccion?.monto ?? clasificacion?.totalDinero)?.toString() ?? '',
     );
     final fecha = TextEditingController(
-      text: clasificacion?.fecha ?? Formatters.today(),
+      text: transaccion?.fecha ?? clasificacion?.fecha ?? Formatters.today(),
     );
-    final cantidad = TextEditingController(text: '0');
-    final precioUnitario = TextEditingController(text: '0');
-    var operacionTipo = clasificacion == null
+    final cantidad = TextEditingController(
+      text: transaccion?.cantidad.toString() ?? '0',
+    );
+    final precioUnitario = TextEditingController(
+      text: transaccion?.precioUnitario.toString() ?? '0',
+    );
+    var operacionTipo = transaccion != null
+        ? (transaccion.isIngreso
+              ? _OperacionTipo.ingreso
+              : _OperacionTipo.gasto)
+        : clasificacion == null
         ? _OperacionTipo.gasto
         : _OperacionTipo.ingreso;
-    CategoriaFinanciera categoria = clasificacion == null
-        ? CategoriaFinanciera.alimentos
-        : CategoriaFinanciera.ventaHuevos;
-    String estado = 'Completado';
+    CategoriaFinanciera categoria =
+        transaccion?.categoria ??
+        (clasificacion == null
+            ? CategoriaFinanciera.alimentos
+            : CategoriaFinanciera.ventaHuevos);
+    String estado = transaccion?.estado ?? 'Completado';
     var saved = false;
 
     void actualizarMonto(StateSetter setDialogState) {
@@ -1006,7 +997,7 @@ class _FinanzasPageState extends State<FinanzasPage> {
 
     await showFormDialog(
       context,
-      title: 'Registrar Operación',
+      title: transaccion == null ? 'Registrar Operación' : 'Editar Operación',
       child: StatefulBuilder(
         builder: (ctx, setDialogState) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1068,11 +1059,23 @@ class _FinanzasPageState extends State<FinanzasPage> {
                       ],
                       onChanged: clasificacion == null
                           ? (value) => setDialogState(() {
+                              final tipoAnterior = operacionTipo;
                               operacionTipo = value ?? operacionTipo;
                               categoria =
                                   operacionTipo == _OperacionTipo.ingreso
                                   ? CategoriaFinanciera.ventaHuevos
                                   : CategoriaFinanciera.alimentos;
+                              final conceptoAnterior =
+                                  tipoAnterior == _OperacionTipo.ingreso
+                                  ? 'Venta de huevos'
+                                  : '';
+                              if (concepto.text.trim().isEmpty ||
+                                  concepto.text.trim() == conceptoAnterior) {
+                                concepto.text =
+                                    operacionTipo == _OperacionTipo.ingreso
+                                    ? 'Venta de huevos'
+                                    : '';
+                              }
                             })
                           : null,
                     ),
@@ -1130,7 +1133,7 @@ class _FinanzasPageState extends State<FinanzasPage> {
               },
             ),
             const SizedBox(height: 14),
-            const FieldLabel('Categoría de gasto', required: true),
+            const FieldLabel('Categoría de la operación', required: true),
             DropdownButtonFormField<CategoriaFinanciera>(
               initialValue: categoria,
               isExpanded: true,
@@ -1300,7 +1303,29 @@ class _FinanzasPageState extends State<FinanzasPage> {
           );
           return;
         }
-        if (clasificacion != null) {
+        if (transaccion != null) {
+          state.updateTransaccion(
+            TransaccionFinanciera(
+              id: transaccion.id,
+              fecha: fecha.text.trim(),
+              galpon: galpon!,
+              concepto: concepto.text.trim(),
+              categoria: categoria,
+              monto: value,
+              estado: estado,
+              hora: transaccion.hora,
+              clasificacionId: transaccion.clasificacionId,
+              cantidad:
+                  double.tryParse(cantidad.text.trim().replaceAll(',', '.')) ??
+                  0,
+              precioUnitario:
+                  double.tryParse(
+                    precioUnitario.text.trim().replaceAll(',', '.'),
+                  ) ??
+                  0,
+            ),
+          );
+        } else if (clasificacion != null) {
           state.transferClasificacionToFinanzas(clasificacion);
         } else {
           state.addTransaccion(

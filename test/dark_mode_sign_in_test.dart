@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:app_avicola/data/app_state.dart';
+import 'package:app_avicola/data/models.dart';
 import 'package:app_avicola/main.dart';
 import 'package:app_avicola/routes.dart';
 import 'package:app_avicola/theme/app_theme.dart';
@@ -84,6 +85,48 @@ void main() {
       tester.widget<Drawer>(find.byType(Drawer)).backgroundColor,
       AppColors.sidebarDark,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('classification wizard keeps its cards dark in dark mode', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final state = AppState.instance..ensureSeeded();
+    state.login(AppRole.admin);
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(
+      find.byType(Navigator).first,
+    );
+    navigator.pushReplacementNamed(AppRoutes.clasificacion);
+    await tester.pumpAndSettle();
+
+    final startClassification = find.textContaining('Clasificar Producción');
+    await tester.ensureVisible(startClassification);
+    await tester.tap(startClassification);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Clasificar').first);
+    await tester.pumpAndSettle();
+
+    final surface = AppTheme.darkTheme.colorScheme.surface;
+    for (final tipo in ['C', 'B', 'A']) {
+      final darkCard = find.ancestor(
+        of: find.text('Tipo $tipo'),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration! as BoxDecoration).color == surface,
+        ),
+      );
+      expect(darkCard, findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
   });
 }

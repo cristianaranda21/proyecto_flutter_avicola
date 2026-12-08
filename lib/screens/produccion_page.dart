@@ -39,27 +39,30 @@ class _ProduccionPageState extends State<ProduccionPage> {
 
     return AppShell(
       currentRoute: AppRoutes.produccion,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PageHeader(
-            title: 'Producción Diaria',
-            subtitle: 'Registra y controla la recolección de huevos del día.',
-            action: Builder(
-              builder: (ctx) => ElevatedButton.icon(
-                onPressed: () => _showAddDialog(ctx),
-                icon: const Icon(Icons.add_box_outlined, size: 18),
-                label: const Text('Nuevo Registro'),
+      child: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PageHeader(
+              title: 'Producción Diaria',
+              subtitle: 'Registra y controla la recolección de huevos del día.',
+              action: Builder(
+                builder: (ctx) => ElevatedButton.icon(
+                  onPressed: () => _showAddDialog(ctx),
+                  icon: const Icon(Icons.add_box_outlined, size: 18),
+                  label: const Text('Nuevo Registro'),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 24),
-          _kpiGrid(state),
-          const SizedBox(height: 24),
-          _conversionAlimenticiaCard(context, state),
-          const SizedBox(height: 24),
-          _produccionTable(context, state),
-        ],
+            const SizedBox(height: 24),
+            _kpiGrid(state),
+            const SizedBox(height: 24),
+            _conversionAlimenticiaCard(context, state),
+            const SizedBox(height: 24),
+            _produccionTable(context, state),
+          ],
+        ),
       ),
     );
   }
@@ -126,10 +129,11 @@ class _ProduccionPageState extends State<ProduccionPage> {
       (sum, item) => sum + item.buenos + item.rotos + item.descarte,
     );
     final docenas = (totalHuevos / 12).toStringAsFixed(1);
+    final theme = Theme.of(context);
 
     return SectionCard(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           LayoutBuilder(
             builder: (context, constraints) {
@@ -139,12 +143,57 @@ class _ProduccionPageState extends State<ProduccionPage> {
                 children: [
                   Text(
                     'Conversión Alimenticia (CA) — $_mesActual',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'CA = K (kg alimento) ÷ D (docenas)  •  D = huevos ÷ 12  •  K = 115g × aves ÷ 1000',
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: narrow ? double.infinity : null,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.scaffoldBackgroundColor,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: theme.dividerColor),
+                    ),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.calculate_outlined,
+                          size: 15,
+                          color: AppColors.primary,
+                        ),
+                        Text(
+                          'CA = K ÷ D',
+                          style: TextStyle(
+                            color: theme.textTheme.bodySmall?.color,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          '•  D = huevos ÷ 12',
+                          style: TextStyle(
+                            color: theme.textTheme.bodySmall?.color,
+                            fontSize: 12,
+                          ),
+                        ),
+                        Text(
+                          '•  K = 115g × aves ÷ 1000',
+                          style: TextStyle(
+                            color: theme.textTheme.bodySmall?.color,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               );
@@ -163,9 +212,11 @@ class _ProduccionPageState extends State<ProduccionPage> {
                       children: [title, const SizedBox(height: 12), button],
                     )
                   : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(child: title),
+                        const SizedBox(width: 16),
                         button,
                       ],
                     );
@@ -174,19 +225,29 @@ class _ProduccionPageState extends State<ProduccionPage> {
           const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, constraints) {
+              final width = constraints.maxWidth;
               final tiles = [
                 _metricTile(
+                  context,
+                  icon: Icons.inventory_2_outlined,
+                  accentColor: AppColors.primary,
                   title: 'ALIMENTO DEL MES',
                   value: '${state.alimentoConsumidoHoy.toStringAsFixed(1)} kg',
                   subtitle: 'Ref. diaria: 172.5 kg (1500 aves × 115 g)',
                 ),
                 _metricTile(
+                  context,
+                  icon: Icons.egg_outlined,
+                  accentColor: AppColors.info,
                   title: 'DOCENAS DEL MES',
                   value: '$docenas doc.',
                   subtitle:
                       '$totalHuevos huevos ÷ 12  •  B:${state.huevosHoy} R:1226 D:14',
                 ),
                 _metricTile(
+                  context,
+                  icon: Icons.analytics_outlined,
+                  accentColor: AppColors.success,
                   title: 'CA — MENSUAL',
                   value: '— kg/docena',
                   subtitle: 'Óptimo industria: 1.3 – 1.8 kg/doc.',
@@ -194,23 +255,50 @@ class _ProduccionPageState extends State<ProduccionPage> {
                   highlighted: true,
                 ),
               ];
-              return constraints.maxWidth < 720
-                  ? Column(
-                      children: [
-                        for (var i = 0; i < tiles.length; i++) ...[
-                          tiles[i],
-                          if (i < tiles.length - 1) const SizedBox(height: 12),
-                        ],
+
+              if (width >= 820) {
+                return IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < tiles.length; i++) ...[
+                        Expanded(child: tiles[i]),
+                        if (i < tiles.length - 1) const SizedBox(width: 16),
                       ],
-                    )
-                  : Row(
-                      children: [
-                        for (var i = 0; i < tiles.length; i++) ...[
-                          Expanded(child: tiles[i]),
-                          if (i < tiles.length - 1) const SizedBox(width: 16),
+                    ],
+                  ),
+                );
+              }
+
+              if (width >= 540) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: tiles[0]),
+                          const SizedBox(width: 12),
+                          Expanded(child: tiles[1]),
                         ],
-                      ],
-                    );
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    tiles[2],
+                  ],
+                );
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < tiles.length; i++) ...[
+                    tiles[i],
+                    if (i < tiles.length - 1) const SizedBox(height: 12),
+                  ],
+                ],
+              );
             },
           ),
         ],
@@ -218,69 +306,98 @@ class _ProduccionPageState extends State<ProduccionPage> {
     );
   }
 
-  Widget _metricTile({
+  Widget _metricTile(
+    BuildContext context, {
+    required IconData icon,
+    required Color accentColor,
     required String title,
     required String value,
     required String subtitle,
     String? badge,
     bool highlighted = false,
   }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final bgColor = highlighted
+        ? AppColors.success.withValues(alpha: isDark ? 0.16 : 0.10)
+        : theme.scaffoldBackgroundColor;
+    final borderColor = highlighted
+        ? AppColors.success.withValues(alpha: 0.35)
+        : theme.dividerColor;
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: highlighted ? AppColors.emerald100 : Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: highlighted
-              ? AppColors.success.withValues(alpha: 0.2)
-              : Colors.grey.shade200,
-        ),
+        color: bgColor,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            runSpacing: 4,
+          Row(
             children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: highlighted ? AppColors.success : Colors.grey,
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: accentColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: Icon(icon, size: 16, color: accentColor),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.3,
+                    color: highlighted
+                        ? AppColors.success
+                        : theme.textTheme.bodySmall?.color,
+                  ),
                 ),
               ),
-              if (badge != null)
+              if (badge != null) ...[
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
-                    vertical: 2,
+                    vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade200,
-                    borderRadius: BorderRadius.circular(12),
+                    color: theme.cardColor,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    border: Border.all(color: theme.dividerColor),
                   ),
                   child: Text(
                     badge,
                     style: const TextStyle(
                       fontSize: 10,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
+              ],
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text(
             value,
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 4),
           Text(
             subtitle,
-            style: const TextStyle(fontSize: 11, color: Colors.grey),
+            style: TextStyle(
+              fontSize: 12,
+              color: theme.textTheme.bodySmall?.color,
+            ),
           ),
         ],
       ),
@@ -289,7 +406,9 @@ class _ProduccionPageState extends State<ProduccionPage> {
 
   // --- TABLA PRODUCCIONES PENDIENTES (IMAGEN 2) ---
   Widget _produccionTable(BuildContext context, AppState state) {
-    final rows = state.producciones;
+    final rows = state.producciones
+        .where((p) => !state.isProduccionClasificada(p.id))
+        .toList();
     return SectionCard(
       padding: EdgeInsets.zero,
       child: Column(
@@ -328,13 +447,15 @@ class _ProduccionPageState extends State<ProduccionPage> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.blue.shade50,
+                        color: Theme.of(context).colorScheme.secondaryContainer,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         '${rows.length} pendientes',
                         style: TextStyle(
-                          color: Colors.blue.shade800,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onSecondaryContainer,
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
@@ -479,13 +600,17 @@ class _ProduccionPageState extends State<ProduccionPage> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.emerald100,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.primaryContainer,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               'Mañana',
                               style: TextStyle(
-                                color: AppColors.emerald900,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onPrimaryContainer,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -965,9 +1090,9 @@ class _ProduccionPageState extends State<ProduccionPage> {
                         Expanded(
                           child: Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.calculate_outlined,
-                                color: AppColors.emerald900,
+                                color: Theme.of(context).colorScheme.primary,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
@@ -993,7 +1118,7 @@ class _ProduccionPageState extends State<ProduccionPage> {
                     Text(
                       'D = Total huevos ÷ 12  •  K = (115 g × aves) ÷ 1000  •  CA = K ÷ D\nMétodo Opción B (acumulada) — Total kg mes ÷ Total docenas mes',
                       style: TextStyle(
-                        color: Colors.grey.shade600,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 11,
                       ),
                     ),
@@ -1009,7 +1134,9 @@ class _ProduccionPageState extends State<ProduccionPage> {
                             width: isCompact ? double.infinity : null,
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              color: Colors.grey.shade50,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Column(
@@ -1038,10 +1165,22 @@ class _ProduccionPageState extends State<ProduccionPage> {
                                   width: double.infinity,
                                   padding: const EdgeInsets.all(12),
                                   decoration: BoxDecoration(
-                                    color: Colors.amber.shade50,
+                                    color: AppColors.warning.withValues(
+                                      alpha:
+                                          Theme.of(context).brightness ==
+                                              Brightness.dark
+                                          ? 0.14
+                                          : 0.1,
+                                    ),
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                      color: Colors.amber.shade200,
+                                      color: AppColors.warning.withValues(
+                                        alpha:
+                                            Theme.of(context).brightness ==
+                                                Brightness.dark
+                                            ? 0.45
+                                            : 0.3,
+                                      ),
                                     ),
                                   ),
                                   child: const Column(
@@ -1191,10 +1330,12 @@ class _ProduccionPageState extends State<ProduccionPage> {
                                       vertical: 6,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.white,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.surface,
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(
-                                        color: Colors.grey.shade200,
+                                        color: Theme.of(context).dividerColor,
                                       ),
                                     ),
                                     child: Row(
@@ -1259,7 +1400,9 @@ class _ProduccionPageState extends State<ProduccionPage> {
                             width: isCompact ? double.infinity : null,
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              color: Colors.grey.shade50,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Column(
@@ -1285,7 +1428,9 @@ class _ProduccionPageState extends State<ProduccionPage> {
                                   'K — TOTAL ALIMENTO MES',
                                   style: TextStyle(
                                     fontSize: 10,
-                                    color: Colors.grey.shade600,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -1306,7 +1451,9 @@ class _ProduccionPageState extends State<ProduccionPage> {
                                       'DOCENAS DEL MES',
                                       style: TextStyle(
                                         fontSize: 10,
-                                        color: Colors.grey.shade600,
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
@@ -1327,15 +1474,11 @@ class _ProduccionPageState extends State<ProduccionPage> {
                                   style: TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.bold,
-                                    color: AppColors.emerald900,
                                   ),
                                 ),
                                 const Text(
                                   '1372 huevos ÷ 12',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.grey,
-                                  ),
+                                  style: TextStyle(fontSize: 11),
                                 ),
                                 const SizedBox(height: 12),
                                 Row(
@@ -1343,22 +1486,39 @@ class _ProduccionPageState extends State<ProduccionPage> {
                                     _statBox(
                                       'BUENOS',
                                       '132',
-                                      AppColors.emerald100,
-                                      AppColors.emerald900,
+                                      Theme.of(
+                                        context,
+                                      ).colorScheme.primaryContainer,
+                                      Theme.of(
+                                        context,
+                                      ).colorScheme.onPrimaryContainer,
                                     ),
                                     const SizedBox(width: 6),
                                     _statBox(
                                       'ROTOS',
                                       '1,226',
-                                      Colors.orange.shade50,
-                                      Colors.orange,
+                                      Theme.of(context).brightness ==
+                                              Brightness.dark
+                                          ? AppColors.warning.withValues(
+                                              alpha: 0.16,
+                                            )
+                                          : Colors.orange.shade50,
+                                      Theme.of(context).brightness ==
+                                              Brightness.dark
+                                          ? AppColors.warning
+                                          : Colors.orange,
                                     ),
                                     const SizedBox(width: 6),
                                     _statBox(
                                       'DESCARTE',
                                       '14',
-                                      Colors.red.shade50,
-                                      Colors.red,
+                                      Theme.of(context).brightness ==
+                                              Brightness.dark
+                                          ? AppColors.danger.withValues(
+                                              alpha: 0.16,
+                                            )
+                                          : Colors.red.shade50,
+                                      AppColors.danger,
                                     ),
                                   ],
                                 ),
@@ -1373,7 +1533,9 @@ class _ProduccionPageState extends State<ProduccionPage> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: AppColors.emerald100,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Column(
@@ -1398,7 +1560,7 @@ class _ProduccionPageState extends State<ProduccionPage> {
                                   vertical: 4,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: Theme.of(context).colorScheme.surface,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: const Text(
@@ -1417,17 +1579,22 @@ class _ProduccionPageState extends State<ProduccionPage> {
                             style: const TextStyle(fontSize: 12),
                           ),
                           const SizedBox(height: 12),
-                          const Text(
+                          Text(
                             'ESCALA DE REFERENCIA INDUSTRIA AVÍCOLA (KG / DOCENA)',
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
-                              color: Colors.grey,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
                             ),
                           ),
                           const SizedBox(height: 8),
                           LayoutBuilder(
                             builder: (context, constraints) {
+                              final isDark =
+                                  Theme.of(context).brightness ==
+                                  Brightness.dark;
                               final columns = constraints.maxWidth < 480
                                   ? 3
                                   : 5;
@@ -1435,15 +1602,45 @@ class _ProduccionPageState extends State<ProduccionPage> {
                                   (constraints.maxWidth - (columns - 1) * 4) /
                                   columns;
                               final badges = <(String, String, Color)>[
-                                ('≤ 1.3', 'ÓPTIMO', Colors.blue.shade100),
+                                (
+                                  '≤ 1.3',
+                                  'ÓPTIMO',
+                                  isDark
+                                      ? Colors.blue.withValues(alpha: 0.16)
+                                      : Colors.blue.shade100,
+                                ),
                                 (
                                   '1.3 – 1.6',
                                   'EXCELENTE',
-                                  AppColors.emerald100,
+                                  isDark
+                                      ? AppColors.primary.withValues(
+                                          alpha: 0.16,
+                                        )
+                                      : AppColors.emerald100,
                                 ),
-                                ('1.6 – 1.8', 'BUENO', Colors.green.shade100),
-                                ('1.8 – 2.0', 'REVISAR', Colors.amber.shade100),
-                                ('> 2.0', 'DEFICIENTE', Colors.red.shade100),
+                                (
+                                  '1.6 – 1.8',
+                                  'BUENO',
+                                  isDark
+                                      ? Colors.green.withValues(alpha: 0.16)
+                                      : Colors.green.shade100,
+                                ),
+                                (
+                                  '1.8 – 2.0',
+                                  'REVISAR',
+                                  isDark
+                                      ? AppColors.warning.withValues(
+                                          alpha: 0.16,
+                                        )
+                                      : Colors.amber.shade100,
+                                ),
+                                (
+                                  '> 2.0',
+                                  'DEFICIENTE',
+                                  isDark
+                                      ? AppColors.danger.withValues(alpha: 0.16)
+                                      : Colors.red.shade100,
+                                ),
                               ];
                               return Wrap(
                                 spacing: 4,
@@ -1453,6 +1650,7 @@ class _ProduccionPageState extends State<ProduccionPage> {
                                     SizedBox(
                                       width: badgeWidth,
                                       child: _scaleBadge(
+                                        context,
                                         badge.$1,
                                         badge.$2,
                                         badge.$3,
@@ -1548,7 +1746,12 @@ class _ProduccionPageState extends State<ProduccionPage> {
     );
   }
 
-  Widget _scaleBadge(String range, String status, Color bg) {
+  Widget _scaleBadge(
+    BuildContext context,
+    String range,
+    String status,
+    Color bg,
+  ) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
@@ -1565,7 +1768,10 @@ class _ProduccionPageState extends State<ProduccionPage> {
             status,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 8, color: Colors.black54),
+            style: TextStyle(
+              fontSize: 8,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),

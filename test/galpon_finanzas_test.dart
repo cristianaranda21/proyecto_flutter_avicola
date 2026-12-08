@@ -108,6 +108,8 @@ void main() {
     expect(find.text('Distribución de Gastos'), findsOneWidget);
     expect(find.text('Distribución de Flujos Detallados'), findsNothing);
     expect(find.text('Buscar por galpón...'), findsOneWidget);
+    expect(find.byType(SegmentedButton<String>), findsNothing);
+    expect(find.text('Registro exclusivo del galpón 2'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, 'Galpón 1');
     await tester.pumpAndSettle();
     expect(find.text('ALIMENTOS'), findsWidgets);

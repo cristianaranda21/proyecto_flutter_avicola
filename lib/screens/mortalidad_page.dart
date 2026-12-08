@@ -31,29 +31,32 @@ class MortalidadPage extends StatelessWidget {
 
     return AppShell(
       currentRoute: AppRoutes.mortalidad,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PageHeader(
-            title: 'Mortalidad de las aves',
-            subtitle:
-                'Registra y gestiona organizadamente los datos relacionados con la mortalidad de las aves, dentro de tu unidad avícola.',
-            action: LayoutBuilder(
-              builder: (context, constraints) => SizedBox(
-                width: constraints.maxWidth < 460 ? double.infinity : null,
-                child: ElevatedButton.icon(
-                  onPressed: () => _showAddDialog(context),
-                  icon: const Icon(Icons.add_box_outlined, size: 18),
-                  label: const Text('Nuevo Registro'),
+      child: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PageHeader(
+              title: 'Mortalidad de las aves',
+              subtitle:
+                  'Registra y gestiona organizadamente los datos relacionados con la mortalidad de las aves, dentro de tu unidad avícola.',
+              action: LayoutBuilder(
+                builder: (context, constraints) => SizedBox(
+                  width: constraints.maxWidth < 460 ? double.infinity : null,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _showAddDialog(context),
+                    icon: const Icon(Icons.add_box_outlined, size: 18),
+                    label: const Text('Nuevo Registro'),
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 24),
-          _historial(context, state),
-          const SizedBox(height: 24),
-          _stats(state),
-        ],
+            const SizedBox(height: 24),
+            _historial(context, state),
+            const SizedBox(height: 24),
+            _stats(state),
+          ],
+        ),
       ),
     );
   }

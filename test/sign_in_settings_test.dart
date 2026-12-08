@@ -48,7 +48,7 @@ void main() {
   });
 
   test(
-    'theme and configured entry time persist when settings reload',
+    'light and dark themes and configured entry time persist when settings reload',
     () async {
       final state = AppState.instance;
       state.setThemeMode(ThemeMode.dark);
@@ -61,6 +61,13 @@ void main() {
 
       expect(state.themeMode, ThemeMode.dark);
       expect(state.defaultEntryTime, '06:45');
+
+      state.setThemeMode(ThemeMode.light);
+      await state.saveSettings();
+      state.setThemeMode(ThemeMode.dark);
+      await state.loadSettings();
+
+      expect(state.themeMode, ThemeMode.light);
     },
   );
 }

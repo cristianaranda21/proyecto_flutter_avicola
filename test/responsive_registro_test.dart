@@ -9,7 +9,7 @@ import 'package:app_avicola/routes.dart';
 void main() {
   const registrations = [
     (AppRoutes.lotes, 'Agregar nuevo galpón'),
-    (AppRoutes.clasificacion, 'Agregar Nueva Clasificación'),
+    (AppRoutes.clasificacion, 'Clasificar Producción (1)'),
     (AppRoutes.produccion, 'Nuevo Registro'),
     (AppRoutes.mortalidad, 'Nuevo Registro'),
     (AppRoutes.morbilidad, 'Agregar Nueva Morbilidad'),

@@ -206,6 +206,41 @@ class AppI18n {
       'en': 'Poultry Management System',
       'pt': 'Sistema de Gestão Avícola',
     },
+
+    // Notifications
+    'Centro de Notificaciones': {
+      'en': 'Notification Center',
+      'pt': 'Central de Notificações',
+    },
+    'Marcar todo como leído': {
+      'en': 'Mark all as read',
+      'pt': 'Marcar tudo como lido',
+    },
+    'Limpiar leídas': {'en': 'Clear read', 'pt': 'Limpar lidas'},
+    'Todas': {'en': 'All', 'pt': 'Todas'},
+    'No leídas': {'en': 'Unread', 'pt': 'Não lidas'},
+    'Críticas': {'en': 'Critical', 'pt': 'Críticas'},
+    'No hay notificaciones en esta categoría.': {
+      'en': 'No notifications in this category.',
+      'pt': 'Não há notificações nesta categoria.',
+    },
+    'Ir al módulo': {'en': 'Go to module', 'pt': 'Ir para o módulo'},
+    'Marcar como leída': {'en': 'Mark as read', 'pt': 'Marcar como lida'},
+    'Marcar como no leída': {
+      'en': 'Mark as unread',
+      'pt': 'Marcar como não lida',
+    },
+    'Entendido': {'en': 'Got it', 'pt': 'Entendido'},
+    'Leída': {'en': 'Read', 'pt': 'Lida'},
+    'No leída': {'en': 'Unread', 'pt': 'Não lida'},
+
+    // Render / Server Connection
+    'Conexión al Servidor (Render)': {
+      'en': 'Server Connection (Render)',
+      'pt': 'Conexão com o Servidor (Render)',
+    },
+    'Sincronizar': {'en': 'Sync', 'pt': 'Sincronizar'},
+    'Probar conexión': {'en': 'Test connection', 'pt': 'Testar conexão'},
   };
 
   static String translate(String key, String langCode) {

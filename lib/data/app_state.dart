@@ -1,16 +1,180 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../routes.dart';
+import '../services/api_client.dart';
+import '../services/api_config.dart';
+import '../services/avicola_repository.dart';
 import 'models.dart';
 
-/// Single in-memory application store shared across all screens.
+/// Single application store shared across all screens.
 ///
-/// Mirrors the reference app's behaviour: every list starts with demo data
-/// and every "add / edit / delete" action mutates the store so the whole UI
-/// reacts immediately.
+/// Funciona en modo local con datos iniciales de demostración y queda listo
+/// para sincronizarse con la API REST / base de datos PostgreSQL en Render.
 class AppState extends ChangeNotifier {
-  AppState._();
+  AppState._() {
+    _initRepositoryFromConfig();
+  }
   static final AppState instance = AppState._();
+
+  // ------------------------------------------------ Render API / Sync state
+  ApiConfig _apiConfig = ApiConfig.fromEnvironment();
+  ApiClient? _apiClient;
+  AvicolaRepository? _repository;
+
+  bool isSyncing = false;
+  String? lastSyncError;
+  DateTime? lastSyncedAt;
+
+  ApiConfig get apiConfig => _apiConfig;
+  String get renderApiUrl => _apiConfig.baseUrl;
+  bool get useRemoteApi => _apiConfig.useRemoteApi;
+  bool get isRemoteConfigured => _apiConfig.isConfigured;
+  bool get isRemoteConnected => _repository != null && _apiConfig.isConfigured;
+
+  String get serverStatusLabel {
+    if (!isRemoteConfigured) {
+      return 'Modo local (listo para Render)';
+    }
+    if (lastSyncError != null) {
+      return 'Error de conexión con Render';
+    }
+    if (isSyncing) {
+      return 'Sincronizando con Render...';
+    }
+    return 'Conectado a Render API';
+  }
+
+  void _initRepositoryFromConfig({AvicolaRepository? customRepository}) {
+    if (customRepository != null) {
+      _repository = customRepository;
+      return;
+    }
+    if (_apiConfig.isConfigured) {
+      _apiClient = ApiClient(
+        config: _apiConfig,
+        authToken: _session?.token,
+      );
+      _repository = RemoteAvicolaRepository(_apiClient!);
+    } else {
+      _apiClient = null;
+      _repository = null;
+    }
+  }
+
+  Future<void> configureRemoteApi({
+    required String baseUrl,
+    required bool enabled,
+    AvicolaRepository? customRepository,
+    bool persist = true,
+  }) async {
+    _apiConfig = _apiConfig.copyWith(
+      baseUrl: baseUrl.trim(),
+      useRemoteApi: enabled && baseUrl.trim().isNotEmpty,
+    );
+    lastSyncError = null;
+    _initRepositoryFromConfig(customRepository: customRepository);
+    if (persist) {
+      await saveSettings();
+    }
+    notifyListeners();
+  }
+
+  Future<bool> testRemoteConnection() async {
+    final repo = _repository;
+    if (repo == null) {
+      lastSyncError = 'Configura primero la URL del backend en Render.';
+      notifyListeners();
+      return false;
+    }
+    isSyncing = true;
+    lastSyncError = null;
+    notifyListeners();
+    try {
+      final ok = await repo.checkHealth();
+      if (ok) {
+        lastSyncedAt = DateTime.now();
+      }
+      return ok;
+    } catch (error) {
+      lastSyncError = error.toString();
+      return false;
+    } finally {
+      isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> syncFromRemote() async {
+    final repo = _repository;
+    if (repo == null) return false;
+    isSyncing = true;
+    lastSyncError = null;
+    notifyListeners();
+    try {
+      final snapshot = await repo.fetchAllData();
+      _applySnapshot(snapshot);
+      lastSyncedAt = DateTime.now();
+      return true;
+    } catch (error) {
+      lastSyncError = error.toString();
+      return false;
+    } finally {
+      isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  void _applySnapshot(AvicolaSnapshot snapshot) {
+    _seeded = true;
+    users
+      ..clear()
+      ..addAll(snapshot.users);
+    lotes
+      ..clear()
+      ..addAll(snapshot.lotes);
+    producciones
+      ..clear()
+      ..addAll(snapshot.producciones);
+    alimentosSuministrados
+      ..clear()
+      ..addAll(snapshot.alimentos);
+    clasificaciones
+      ..clear()
+      ..addAll(snapshot.clasificaciones);
+    mortalidades
+      ..clear()
+      ..addAll(snapshot.mortalidades);
+    morbilidades
+      ..clear()
+      ..addAll(snapshot.morbilidades);
+    tratamientos
+      ..clear()
+      ..addAll(snapshot.tratamientos);
+    transacciones
+      ..clear()
+      ..addAll(snapshot.transacciones);
+    notificaciones
+      ..clear()
+      ..addAll(snapshot.notificaciones);
+  }
+
+  void _syncMutation(Future<void> Function(AvicolaRepository repo) action) {
+    final repo = _repository;
+    if (repo == null) return;
+    unawaited(() async {
+      try {
+        await action(repo);
+        lastSyncError = null;
+        lastSyncedAt = DateTime.now();
+      } catch (error) {
+        lastSyncError = error.toString();
+        notifyListeners();
+      }
+    }());
+  }
 
   // ---------------------------------------------------------------- session
   AppUserSession? _session;
@@ -24,20 +188,43 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> loginWithRemote(String identifier, String password) async {
+    final repo = _repository;
+    if (repo == null) return false;
+    isSyncing = true;
+    lastSyncError = null;
+    notifyListeners();
+    try {
+      final remoteSession = await repo.login(identifier, password);
+      _session = remoteSession;
+      _apiClient?.setAuthToken(remoteSession.token);
+      final snapshot = await repo.fetchAllData();
+      _applySnapshot(snapshot);
+      lastSyncedAt = DateTime.now();
+      return true;
+    } catch (error) {
+      lastSyncError = error.toString();
+      return false;
+    } finally {
+      isSyncing = false;
+      notifyListeners();
+    }
+  }
+
   void logout() {
+    final repo = _repository;
     _session = null;
+    _apiClient?.setAuthToken(null);
+    if (repo != null) {
+      unawaited(repo.logout().catchError((_) {}));
+    }
     notifyListeners();
   }
 
   void updateProfile({required String name, required String email}) {
     final current = _session;
     if (current == null) return;
-    _session = AppUserSession(
-      role: current.role,
-      name: name,
-      email: email,
-      avatarUrl: current.avatarUrl,
-    );
+    _session = current.copyWith(name: name, email: email);
     notifyListeners();
   }
 
@@ -68,6 +255,15 @@ class AppState extends ChangeNotifier {
     autoSave = preferences.getBool('settings.autoSave') ?? true;
     defaultEntryTime =
         preferences.getString('settings.defaultEntryTime') ?? '08:00';
+
+    final savedUrl = preferences.getString('settings.apiBaseUrl');
+    final savedRemote = preferences.getBool('settings.useRemoteApi');
+    if (savedUrl != null || savedRemote != null) {
+      final url = savedUrl ?? _apiConfig.baseUrl;
+      final enabled = (savedRemote ?? _apiConfig.useRemoteApi) && url.isNotEmpty;
+      _apiConfig = _apiConfig.copyWith(baseUrl: url, useRemoteApi: enabled);
+      _initRepositoryFromConfig();
+    }
     notifyListeners();
   }
 
@@ -83,6 +279,8 @@ class AppState extends ChangeNotifier {
       ),
       preferences.setBool('settings.autoSave', autoSave),
       preferences.setString('settings.defaultEntryTime', defaultEntryTime),
+      preferences.setString('settings.apiBaseUrl', _apiConfig.baseUrl),
+      preferences.setBool('settings.useRemoteApi', _apiConfig.useRemoteApi),
     ]);
     if (saved.contains(false)) {
       throw Exception(
@@ -128,6 +326,9 @@ class AppState extends ChangeNotifier {
     desktopNotifications = false;
     autoSave = true;
     defaultEntryTime = '08:00';
+    _apiConfig = ApiConfig.fromEnvironment();
+    lastSyncError = null;
+    _initRepositoryFromConfig();
     notifyListeners();
   }
 
@@ -135,30 +336,6 @@ class AppState extends ChangeNotifier {
     if (language.startsWith('English')) return 'en';
     if (language.startsWith('Português')) return 'pt';
     return 'es';
-  }
-
-  void updateLote(Lote updated) {
-    final index = lotes.indexWhere((l) => l.id == updated.id);
-    if (index != -1) {
-      lotes[index] = updated;
-      notifyListeners();
-    }
-  }
-
-  void updateUser(StaffUser updated) {
-    final index = users.indexWhere((u) => u.id == updated.id);
-    if (index != -1) {
-      users[index] = updated;
-      notifyListeners();
-    }
-  }
-
-  void updateProduccion(ProduccionDiaria updated) {
-    final index = producciones.indexWhere((p) => p.id == updated.id);
-    if (index != -1) {
-      producciones[index] = updated;
-      notifyListeners();
-    }
   }
 
   // ------------------------------------------------------------ collections
@@ -270,11 +447,22 @@ class AppState extends ChangeNotifier {
 
   void addUser(StaffUser u) {
     users.add(u);
+    _syncMutation((repo) => repo.createUser(u));
     notifyListeners();
+  }
+
+  void updateUser(StaffUser updated) {
+    final index = users.indexWhere((u) => u.id == updated.id);
+    if (index != -1) {
+      users[index] = updated;
+      _syncMutation((repo) => repo.updateUser(updated));
+      notifyListeners();
+    }
   }
 
   void removeUser(String id) {
     users.removeWhere((u) => u.id == id);
+    _syncMutation((repo) => repo.deleteUser(id));
     notifyListeners();
   }
 
@@ -317,11 +505,32 @@ class AppState extends ChangeNotifier {
 
   void addLote(Lote l) {
     lotes.add(l);
+    _pushNotification(
+      tipo: 'Lotes',
+      modulo: 'Lotes',
+      titulo: 'Nuevo lote registrado: ${l.galpon}',
+      detalle:
+          '${Formatters.number(l.numAves)} aves (${l.linea}) asignadas a ${l.responsable}.',
+      critica: false,
+      route: AppRoutes.lotes,
+      referenciaId: l.id,
+    );
+    _syncMutation((repo) => repo.createLote(l));
     notifyListeners();
+  }
+
+  void updateLote(Lote updated) {
+    final index = lotes.indexWhere((l) => l.id == updated.id);
+    if (index != -1) {
+      lotes[index] = updated;
+      _syncMutation((repo) => repo.updateLote(updated));
+      notifyListeners();
+    }
   }
 
   void removeLote(String id) {
     lotes.removeWhere((l) => l.id == id);
+    _syncMutation((repo) => repo.deleteLote(id));
     notifyListeners();
   }
 
@@ -353,11 +562,35 @@ class AppState extends ChangeNotifier {
 
   void addProduccion(ProduccionDiaria p) {
     producciones.add(p);
+    final highBreakage = p.total > 0 && (p.rotos / p.total) > 0.15;
+    _pushNotification(
+      tipo: 'Producción',
+      modulo: 'Producción',
+      titulo: highBreakage
+          ? 'Ruptura elevada en ${p.galpon}'
+          : 'Producción registrada: ${p.galpon}',
+      detalle:
+          '${Formatters.number(p.buenos)} buenos, ${p.rotos} rotos y ${p.descarte} descarte (${p.trabajador}).',
+      critica: highBreakage,
+      route: AppRoutes.produccion,
+      referenciaId: p.id,
+    );
+    _syncMutation((repo) => repo.createProduccion(p));
     notifyListeners();
+  }
+
+  void updateProduccion(ProduccionDiaria updated) {
+    final index = producciones.indexWhere((p) => p.id == updated.id);
+    if (index != -1) {
+      producciones[index] = updated;
+      _syncMutation((repo) => repo.updateProduccion(updated));
+      notifyListeners();
+    }
   }
 
   void removeProduccion(String id) {
     producciones.removeWhere((p) => p.id == id);
+    _syncMutation((repo) => repo.deleteProduccion(id));
     notifyListeners();
   }
 
@@ -375,14 +608,13 @@ class AppState extends ChangeNotifier {
       );
 
   void addAlimentoConsumido(double kg) {
-    alimentosSuministrados.insert(
-      0,
-      RegistroAlimentoSuministrado(
-        id: _nextId('ALI'),
-        fecha: DateTime.now(),
-        cantidadKg: kg,
-      ),
+    final item = RegistroAlimentoSuministrado(
+      id: _nextId('ALI'),
+      fecha: DateTime.now(),
+      cantidadKg: kg,
     );
+    alimentosSuministrados.insert(0, item);
+    _syncMutation((repo) => repo.createAlimento(item));
     notifyListeners();
   }
 
@@ -392,11 +624,14 @@ class AppState extends ChangeNotifier {
     );
     if (index == -1) return;
     alimentosSuministrados[index].cantidadKg = cantidadKg;
+    final updated = alimentosSuministrados[index];
+    _syncMutation((repo) => repo.updateAlimento(updated));
     notifyListeners();
   }
 
   void removeAlimentoSuministrado(String id) {
     alimentosSuministrados.removeWhere((registro) => registro.id == id);
+    _syncMutation((repo) => repo.deleteAlimento(id));
     notifyListeners();
   }
 
@@ -450,24 +685,55 @@ class AppState extends ChangeNotifier {
     // The reference shows an empty history by default.
   }
 
-  void addClasificacion(Clasificacion c) {
+  bool addClasificacion(Clasificacion c) {
+    if (c.produccionId != null && isProduccionClasificada(c.produccionId!)) {
+      return false;
+    }
     clasificaciones.insert(0, c);
-    notificaciones.insert(
-      0,
-      AppNotification(
-        id: _nextId('NTF'),
-        tipo: 'Producción',
-        titulo: 'Nueva clasificación registrada',
-        detalle: '${c.galpon}: ${c.produccionHoy} huevos clasificados.',
-        fecha: 'Hace un momento',
-        critica: false,
-      ),
+    _pushNotification(
+      tipo: 'Producción',
+      modulo: 'Clasificación',
+      titulo: 'Nueva clasificación registrada',
+      detalle: '${c.galpon}: ${c.produccionHoy} huevos clasificados.',
+      critica: false,
+      route: AppRoutes.clasificacion,
+      referenciaId: c.id,
     );
+    _syncMutation((repo) => repo.createClasificacion(c));
+    notifyListeners();
+    return true;
+  }
+
+  bool isProduccionClasificada(String produccionId) => clasificaciones.any(
+    (clasificacion) => clasificacion.produccionId == produccionId,
+  );
+
+  void updateClasificacion(Clasificacion updated) {
+    final index = clasificaciones.indexWhere((c) => c.id == updated.id);
+    if (index == -1) return;
+    clasificaciones[index] = updated;
+
+    for (final transaccion in transacciones) {
+      if (transaccion.clasificacionId != updated.id) continue;
+      transaccion
+        ..fecha = updated.fecha
+        ..galpon = updated.galpon
+        ..concepto = 'Venta de huevos'
+        ..monto = updated.totalDinero.toDouble()
+        ..hora = updated.hora
+        ..cantidad = updated.totalPanales.toDouble()
+        ..precioUnitario = updated.totalPanales == 0
+            ? 0
+            : updated.totalDinero.toDouble() / updated.totalPanales;
+      _syncMutation((repo) => repo.updateTransaccion(transaccion));
+    }
+    _syncMutation((repo) => repo.updateClasificacion(updated));
     notifyListeners();
   }
 
   void removeClasificacion(String id) {
     clasificaciones.removeWhere((c) => c.id == id);
+    _syncMutation((repo) => repo.deleteClasificacion(id));
     notifyListeners();
   }
 
@@ -478,41 +744,41 @@ class AppState extends ChangeNotifier {
 
   void addMortalidad(Mortalidad m) {
     mortalidades.insert(0, m);
-    if (m.cantidad >= 20) {
-      notificaciones.insert(
-        0,
-        AppNotification(
-          id: _nextId('NTF'),
-          tipo: 'Mortalidad',
-          titulo: 'Alta Mortalidad: ${m.galpon}',
-          detalle: 'Se registraron ${m.cantidad} bajas (${m.causa}).',
-          fecha: 'Hace un momento',
-          critica: true,
-        ),
-      );
-    }
+    final isCritical = m.cantidad >= 20;
+    _pushNotification(
+      tipo: 'Mortalidad',
+      modulo: 'Mortalidad',
+      titulo: isCritical
+          ? 'Alta Mortalidad: ${m.galpon}'
+          : 'Mortalidad registrada: ${m.galpon}',
+      detalle: 'Se registraron ${m.cantidad} bajas (${m.causa}).',
+      critica: isCritical,
+      route: AppRoutes.mortalidad,
+      referenciaId: m.id,
+    );
     _syncMortalidadGasto(m);
+    _syncMutation((repo) => repo.createMortalidad(m));
     notifyListeners();
   }
 
   void _syncMortalidadGasto(Mortalidad m) {
-    transacciones.insert(
-      0,
-      TransaccionFinanciera(
-        id: _nextId('FIN'),
-        fecha: m.fecha,
-        galpon: m.galpon,
-        concepto: 'Manejo de mortalidad (${m.cantidad} aves)',
-        categoria: CategoriaFinanciera.salud,
-        monto: m.cantidad * 1500,
-        estado: 'Pendiente',
-        hora: m.hora,
-      ),
+    final tx = TransaccionFinanciera(
+      id: _nextId('FIN'),
+      fecha: m.fecha,
+      galpon: m.galpon,
+      concepto: 'Manejo de mortalidad (${m.cantidad} aves)',
+      categoria: CategoriaFinanciera.salud,
+      monto: m.cantidad * 1500,
+      estado: 'Pendiente',
+      hora: m.hora,
     );
+    transacciones.insert(0, tx);
+    _syncMutation((repo) => repo.createTransaccion(tx));
   }
 
   void removeMortalidad(String id) {
     mortalidades.removeWhere((m) => m.id == id);
+    _syncMutation((repo) => repo.deleteMortalidad(id));
     notifyListeners();
   }
 
@@ -541,22 +807,22 @@ class AppState extends ChangeNotifier {
 
   void addMorbilidad(Morbilidad m) {
     morbilidades.insert(0, m);
-    notificaciones.insert(
-      0,
-      AppNotification(
-        id: _nextId('NTF'),
-        tipo: 'Morbilidad',
-        titulo: 'Nuevo caso de morbilidad en ${m.lote}',
-        detalle: m.sintomas,
-        fecha: 'Hace un momento',
-        critica: m.afectacion.toLowerCase().contains('alta'),
-      ),
+    _pushNotification(
+      tipo: 'Morbilidad',
+      modulo: 'Morbilidad',
+      titulo: 'Nuevo caso de morbilidad en ${m.lote}',
+      detalle: m.sintomas,
+      critica: m.afectacion.toLowerCase().contains('alta'),
+      route: AppRoutes.morbilidad,
+      referenciaId: m.id,
     );
+    _syncMutation((repo) => repo.createMorbilidad(m));
     notifyListeners();
   }
 
   void removeMorbilidad(String id) {
     morbilidades.removeWhere((m) => m.id == id);
+    _syncMutation((repo) => repo.deleteMorbilidad(id));
     notifyListeners();
   }
 
@@ -567,11 +833,23 @@ class AppState extends ChangeNotifier {
 
   void addTratamiento(Tratamiento t) {
     tratamientos.insert(0, t);
+    _pushNotification(
+      tipo: 'Tratamiento',
+      modulo: 'Tratamiento',
+      titulo: 'Tratamiento ${t.estado.toLowerCase()}: ${t.medicamento}',
+      detalle:
+          '${t.ubicacion} · Vía ${t.via} · Responsable: ${t.responsable}.',
+      critica: t.estado.toLowerCase() == 'suspendido',
+      route: AppRoutes.tratamiento,
+      referenciaId: t.id,
+    );
+    _syncMutation((repo) => repo.createTratamiento(t));
     notifyListeners();
   }
 
   void removeTratamiento(String id) {
     tratamientos.removeWhere((t) => t.id == id);
+    _syncMutation((repo) => repo.deleteTratamiento(id));
     notifyListeners();
   }
 
@@ -580,8 +858,42 @@ class AppState extends ChangeNotifier {
   // ---------------------------------------------------------------- finanzas
   void _seedFinanzas() {}
 
-  void addTransaccion(TransaccionFinanciera t) {
+  void addTransaccion(TransaccionFinanciera t, {bool notify = true}) {
     transacciones.insert(0, t);
+    if (notify) {
+      final isHighExpense = !t.isIngreso && t.monto >= 500000;
+      _pushNotification(
+        tipo: 'Finanzas',
+        modulo: 'Finanzas',
+        titulo: t.isIngreso
+            ? 'Ingreso registrado: ${t.concepto}'
+            : 'Gasto registrado: ${t.concepto}',
+        detalle:
+            '${t.galpon} · ${Formatters.currency(t.monto)} (${t.categoria.label}).',
+        critica: isHighExpense,
+        route: AppRoutes.finanzas,
+        referenciaId: t.id,
+      );
+    }
+    _syncMutation((repo) => repo.createTransaccion(t));
+    notifyListeners();
+  }
+
+  void updateTransaccion(TransaccionFinanciera updated) {
+    final index = transacciones.indexWhere((t) => t.id == updated.id);
+    if (index == -1) return;
+    final transaccion = transacciones[index];
+    transaccion
+      ..fecha = updated.fecha
+      ..galpon = updated.galpon
+      ..concepto = updated.concepto
+      ..categoria = updated.categoria
+      ..monto = updated.monto
+      ..estado = updated.estado
+      ..hora = updated.hora
+      ..cantidad = updated.cantidad
+      ..precioUnitario = updated.precioUnitario;
+    _syncMutation((repo) => repo.updateTransaccion(transaccion));
     notifyListeners();
   }
 
@@ -594,7 +906,7 @@ class AppState extends ChangeNotifier {
       id: _nextId('FIN'),
       fecha: c.fecha,
       galpon: c.galpon,
-      concepto: 'Venta de clasificación (${c.produccionHoy} huevos)',
+      concepto: 'Venta de huevos',
       categoria: CategoriaFinanciera.ventaHuevos,
       monto: c.totalDinero.toDouble(),
       estado: 'Completado',
@@ -611,6 +923,7 @@ class AppState extends ChangeNotifier {
 
   void removeTransaccion(String id) {
     transacciones.removeWhere((t) => t.id == id);
+    _syncMutation((repo) => repo.deleteTransaccion(id));
     notifyListeners();
   }
 
@@ -648,47 +961,96 @@ class AppState extends ChangeNotifier {
   }
 
   // --------------------------------------------------------- notificaciones
+  void _pushNotification({
+    required String tipo,
+    required String titulo,
+    required String detalle,
+    required bool critica,
+    String? modulo,
+    String? route,
+    String? referenciaId,
+  }) {
+    final notification = AppNotification(
+      id: _nextId('NTF'),
+      tipo: tipo,
+      modulo: modulo ?? tipo,
+      titulo: titulo,
+      detalle: detalle,
+      fecha: 'Hace un momento',
+      critica: critica,
+      route: route,
+      referenciaId: referenciaId,
+      createdAt: DateTime.now(),
+    );
+    notificaciones.insert(0, notification);
+    _syncMutation((repo) => repo.createNotificacion(notification));
+  }
+
   void _seedNotificaciones() {
     if (notificaciones.isNotEmpty) return;
+    final now = DateTime.now();
     notificaciones.addAll([
       AppNotification(
         id: _nextId('NTF'),
         tipo: 'Mortalidad',
+        modulo: 'Mortalidad',
         titulo: 'Alta Mortalidad: Galpón 2',
         detalle: 'El índice ha superado el umbral del 2%.',
         fecha: 'Hace 5 min',
         critica: true,
+        route: AppRoutes.mortalidad,
+        createdAt: now.subtract(const Duration(minutes: 5)),
       ),
       AppNotification(
         id: _nextId('NTF'),
         tipo: 'Producción',
+        modulo: 'Producción',
         titulo: 'Producción: Incremento del 5%',
-        detalle: 'Recolección optimizada en Lote 2026-B.',
+        detalle: 'Recolección optimizada en Galpón 1.',
         fecha: 'Hace 12 min',
         critica: false,
+        route: AppRoutes.produccion,
+        createdAt: now.subtract(const Duration(minutes: 12)),
       ),
       AppNotification(
         id: _nextId('NTF'),
         tipo: 'Inventario',
+        modulo: 'Inventario',
         titulo: 'Silo A: Nivel Bajo (15%)',
-        detalle: 'Se requiere pedido de reposición inmediato.',
+        detalle: 'Se requiere pedido de reposición inmediato en Galpón 1.',
         fecha: 'Hace 1 hora',
         critica: true,
+        route: AppRoutes.produccion,
+        createdAt: now.subtract(const Duration(hours: 1)),
       ),
       AppNotification(
         id: _nextId('NTF'),
         tipo: 'Ambiente',
+        modulo: 'Ambiente',
         titulo: 'Temp Crítica: Galpón 2 (32°C)',
         detalle: 'Extractores activados automáticamente.',
         fecha: 'Hace 5 horas',
         critica: false,
+        route: AppRoutes.lotes,
+        createdAt: now.subtract(const Duration(hours: 5)),
       ),
     ]);
   }
 
   void markNotificationRead(String id) {
-    final n = notificaciones.firstWhere((n) => n.id == id);
-    n.leida = true;
+    final index = notificaciones.indexWhere((n) => n.id == id);
+    if (index == -1) return;
+    notificaciones[index].leida = true;
+    _syncMutation((repo) => repo.setNotificacionLeida(id, true));
+    notifyListeners();
+  }
+
+  void toggleNotificationRead(String id) {
+    final index = notificaciones.indexWhere((n) => n.id == id);
+    if (index == -1) return;
+    final nextRead = !notificaciones[index].leida;
+    notificaciones[index].leida = nextRead;
+    _syncMutation((repo) => repo.setNotificacionLeida(id, nextRead));
     notifyListeners();
   }
 
@@ -696,17 +1058,34 @@ class AppState extends ChangeNotifier {
     for (final n in notificaciones) {
       n.leida = true;
     }
+    _syncMutation((repo) => repo.markAllNotificacionesLeidas());
     notifyListeners();
   }
 
   void removeNotificacion(String id) {
     notificaciones.removeWhere((n) => n.id == id);
+    _syncMutation((repo) => repo.deleteNotificacion(id));
     notifyListeners();
+  }
+
+  int clearReadNotifications() {
+    final readIds = notificaciones
+        .where((n) => n.leida)
+        .map((n) => n.id)
+        .toList();
+    if (readIds.isEmpty) return 0;
+    notificaciones.removeWhere((n) => n.leida);
+    for (final id in readIds) {
+      _syncMutation((repo) => repo.deleteNotificacion(id));
+    }
+    notifyListeners();
+    return readIds.length;
   }
 
   int get unreadNotifications => notificaciones.where((n) => !n.leida).length;
   int get criticalNotifications =>
       notificaciones.where((n) => n.critica).length;
+  int get readNotifications => notificaciones.where((n) => n.leida).length;
 
   // ------------------------------------------------------- dashboard metrics
   int get usuariosActivos => users.where((u) => u.active).length;

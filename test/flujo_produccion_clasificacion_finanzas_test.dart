@@ -86,6 +86,7 @@ void main() {
 
     final state = AppState.instance..ensureSeeded();
     state.login(AppRole.admin);
+    state.setThemeMode(ThemeMode.dark);
 
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
@@ -100,6 +101,15 @@ void main() {
 
     expect(find.text('REGISTRAR ALIMENTO SUMINISTRADO'), findsOneWidget);
     expect(find.textContaining('ACUMULADO —'), findsOneWidget);
+    final theme = Theme.of(tester.element(find.byType(Dialog).first));
+    final darkPanel = find.byWidgetPredicate(
+      (widget) =>
+          widget is Container &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration! as BoxDecoration).color ==
+              theme.colorScheme.surfaceContainerHighest,
+    );
+    expect(darkPanel, findsNWidgets(3));
     final dialogFields = find.descendant(
       of: find.byType(Dialog),
       matching: find.byType(TextField),
@@ -191,6 +201,14 @@ void main() {
       );
 
       // Ingresar huevos para continuar
+      await tester.enterText(find.byType(TextField).at(1), '1181');
+      await tester.tap(find.text('CONTINUAR →'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('No puedes clasificar más huevos que los 1180'),
+        findsOneWidget,
+      );
+
       await tester.enterText(find.byType(TextField).at(1), '60');
       await tester.tap(find.text('CONTINUAR →'));
       await tester.pumpAndSettle();
@@ -204,11 +222,76 @@ void main() {
       expect(find.text('¡Registro guardado!'), findsWidgets);
 
       final clasificacion = state.clasificaciones.first;
+      expect(clasificacion.produccionId, state.producciones.first.id);
+      expect(
+        state.isProduccionClasificada(state.producciones.first.id),
+        isTrue,
+      );
       expect(
         state.transacciones.where(
           (transaccion) => transaccion.clasificacionId == clasificacion.id,
         ),
         isEmpty,
+      );
+
+      navigator.pushReplacementNamed(AppRoutes.produccion);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No hay producciones pendientes de clasificar.'),
+        findsOneWidget,
+      );
+
+      navigator.pushReplacementNamed(AppRoutes.clasificacion);
+      await tester.pumpAndSettle();
+
+      // Verificar los 4 iconos de acción en el historial (Editar, $ Finanzas, Ver detalle, Eliminar)
+      expect(find.byTooltip('Editar clasificación'), findsOneWidget);
+      expect(find.byTooltip('Mandar a Finanzas'), findsOneWidget);
+      expect(find.byIcon(Icons.attach_money), findsOneWidget);
+      expect(find.byTooltip('Ver detalle'), findsOneWidget);
+      expect(find.byTooltip('Eliminar Registro'), findsOneWidget);
+      expect(find.text('Ir a Producción'), findsOneWidget);
+
+      // Verificar modal de detalle vinculado a Producción
+      final detalleBtn = find.byTooltip('Ver detalle').first;
+      await tester.ensureVisible(detalleBtn);
+      await tester.tap(detalleBtn);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Detalle de Clasificación ${clasificacion.id}'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'Producción vinculada: ${clasificacion.produccionId}',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cerrar'));
+      await tester.pumpAndSettle();
+
+      final editButton = find.byTooltip('Editar clasificación').first;
+      await tester.ensureVisible(editButton);
+      await tester.tap(editButton);
+      await tester.pumpAndSettle();
+
+      // Al editar en el historial, no se pueden agregar más huevos que los vinculados en Producción.
+      await tester.enterText(find.byType(TextField).at(1), '1181');
+      await tester.tap(find.text('CONTINUAR →'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('No puedes clasificar más huevos que los 1180'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField).at(1), '60');
+      await tester.tap(find.text('CONTINUAR →'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('FINALIZAR Y GUARDAR'));
+      await tester.pumpAndSettle();
+      expect(state.clasificaciones, hasLength(1));
+      expect(
+        state.clasificaciones.first.produccionId,
+        clasificacion.produccionId,
       );
 
       // 3. Probar botón "Mandar a Finanzas"
@@ -221,8 +304,16 @@ void main() {
       await tester.pumpAndSettle();
 
       // El ingreso queda pendiente hasta confirmar el formulario en Finanzas.
-      expect(find.text('Ingresos'), findsWidgets);
       expect(find.text('Registrar Operación'), findsWidgets);
+      final conceptoField = tester.widget<TextField>(
+        find
+            .descendant(
+              of: find.byType(Dialog),
+              matching: find.byType(TextField),
+            )
+            .first,
+      );
+      expect(conceptoField.controller!.text, 'Venta de huevos');
       expect(find.text('Detalle de venta por clasificación'), findsOneWidget);
       expect(find.text('HUEVOS'), findsWidgets);
       expect(find.text('PANALES'), findsWidgets);
@@ -251,7 +342,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Historial Financiero'), findsOneWidget);
-      expect(find.text('Venta de clasificación (60 huevos)'), findsOneWidget);
+      expect(find.text('Venta de huevos'), findsOneWidget);
       final ingreso = state.transacciones.singleWhere(
         (transaccion) => transaccion.clasificacionId == clasificacion.id,
       );
